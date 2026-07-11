@@ -3,6 +3,7 @@ import { usePendingAlertsCount } from '@/features/alerts/hooks';
 import { useAuth, useBranchName } from '@/features/auth/hooks';
 import { Button, Text } from '@/shared/components/ui';
 import { ROLES, ROUTES } from '@/shared/constants';
+import { SyncStatus } from './SyncStatus';
 
 const ROLE_LABEL: Record<string, string> = {
   [ROLES.Admin]: 'Administrador',
@@ -18,11 +19,6 @@ const NAV_ITEMS = [
 
 function navLinkClassName({ isActive }: { isActive: boolean }): string {
   return isActive ? 'font-medium text-primary-700' : 'text-slate-600 hover:text-primary-600';
-}
-
-// Reserved for Phase 8's sync indicator — intentionally renders nothing for now.
-export function SyncStatusSlot() {
-  return null;
 }
 
 export function AppLayout() {
@@ -52,7 +48,7 @@ export function AppLayout() {
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <SyncStatusSlot />
+          <SyncStatus />
           <div className="flex flex-col items-end gap-1">
             <Text as="span" variant="body">
               {profile?.fullName}

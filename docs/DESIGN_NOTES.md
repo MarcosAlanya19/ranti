@@ -210,6 +210,57 @@ Postgres `uuid`, per `uploadMapping.ts`); the `expiry_alerts_ack` RLS policy
 (branch-scoped `update`) is what actually authorizes the write server-side — the
 client never needs its own permission check beyond that.
 
+## Phase 8 — `vite.config.ts`'s `VitePWA({ workbox: ... })` block
+
+**`globPatterns` is spelled out instead of left to Workbox's default.** Workbox's
+own `generateSW` default (`**/*.{js,wasm,css,html}`) already happens to cover the
+PowerSync worker/WASM bundles, and `manifest.webmanifest` + the icon files are
+separately precached via `includeManifestIcons` (a `vite-plugin-pwa` default, not
+a `globPatterns` match). Writing `['**/*.{js,css,html,wasm,svg,png,webmanifest}']`
+explicitly means precache coverage doesn't silently depend on defaults from a
+third-party dependency that could change between `vite-plugin-pwa`/`workbox-build`
+versions — confirmed against the actual `dist/` output (see the Phase 8 report).
+
+**`navigateFallback: 'index.html'` has no `navigateFallbackDenylist`.** Supabase
+and PowerSync are both cross-origin from the app's own hosting origin (Cloudflare
+Pages); `navigateFallback` only intercepts same-origin navigation requests, so
+there is nothing cross-origin for a denylist to exclude here.
+
+**`runtimeCaching` is `NetworkOnly` for Supabase and PowerSync, matched by
+hostname regex, not the literal `VITE_POWERSYNC_URL` value.** The env var isn't
+available as a plain string inside the Workbox-generated service worker (it's a
+build-time Vite value, not a runtime one), and hostname pattern matching
+(`supabase.co` suffix, `powersync` substring) is deployment-independent — it
+doesn't need updating if the PowerSync Cloud instance URL changes. `NetworkOnly`
+(rather than just "don't add a runtime route") is the explicit statement that
+auth/sync must never be served a stale cached response.
+
+**No Google Fonts runtime caching** — the app has no external font import
+(`src/index.css` only has `@import 'tailwindcss'`, `index.html` has no font
+`<link>`), so there's nothing to cache.
+
+## Manifest icons — one 512px PNG serves both `any` and `maskable`
+
+`public/pwa-192x192.png`/`pwa-512x512.png` are Phase 1 placeholders (1×1 PNGs);
+regenerating real artwork needs an image tool this phase doesn't install, so the
+`maskable` icon entry in `vite.config.ts`'s manifest reuses the same
+`pwa-512x512.png` file with `purpose: 'maskable'` instead of a new asset. This
+is a placeholder-fidelity gap, not a manifest-shape gap — swapping in real
+artwork later is a file replacement, no manifest changes needed.
+
+## `src/app/SyncStatus.tsx` — PowerSync's `useStatus()`, not `navigator.onLine`
+
+`navigator.onLine` reports network-interface presence, not whether the
+PowerSync sync stream is actually connected (a network interface can be "up"
+while the sync service is unreachable, or WiFi captive portals report `online`
+falsely) — `useStatus().connected` is the fact this indicator needs, so no
+`online`/`offline` event listeners are added. The three visual states map
+directly to `SyncStatus` fields from `@powersync/react`: `!connected` → the
+warning state; `connected && (dataFlowStatus.uploading || .downloading)` → the
+pulsing "Sincronizando…" state; otherwise → the green synced state, showing
+`lastSyncedAt` (a `Date`, converted via `.toISOString()` — not `new Date()` —
+through the existing `formatDateTime` from `shared/datetime`).
+
 ## `src/shared/hooks/useMediaQuery` vs. Tailwind breakpoints
 
 Use Tailwind's `sm:`/`md:`/`lg:` classes for styling — that's CSS-first and free.

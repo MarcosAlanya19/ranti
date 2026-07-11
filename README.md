@@ -80,3 +80,31 @@ Supabase y de tu instancia de PowerSync Cloud:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 - `VITE_POWERSYNC_URL`
+
+## Modo offline
+
+El sistema está diseñado para operar 100% sin conexión en las sedes, donde el
+internet es limitado e intermitente (PROJECT_SPEC.md, secciones 1 y 11).
+
+**Funciona sin conexión** (una vez que hubo login previo y ya sincronizó datos
+al menos una vez):
+
+- Vender (punto de venta, carrito, confirmación, ticket).
+- Registrar entradas de inventario, ajustes y mermas.
+- Ver stock actual (calculado del kardex local) y el kardex por producto.
+- Ver alertas de vencimiento ya sincronizadas y marcarlas como atendidas.
+- Conteo físico y cálculo de precisión de inventario.
+
+**Necesita conexión:**
+
+- El primer inicio de sesión (login vía Supabase Auth).
+- El dashboard administrativo (consulta directamente las vistas de Supabase).
+
+**Cómo se reanuda la sincronización:** la app reconecta automáticamente al
+recuperar conexión — no hace falta recargar la página ni repetir ninguna
+acción. Mientras está offline, las ventas, entradas y ajustes quedan en una
+cola local (SQLite vía PowerSync) con UUIDs generados en el cliente, que se
+suben solas y de forma idempotente en cuanto vuelve la señal. El indicador de
+estado de sincronización en la barra superior (`src/app/SyncStatus.tsx`)
+muestra en todo momento si la app está sincronizada, sincronizando, o
+trabajando localmente sin conexión.

@@ -21,6 +21,14 @@ vi.mock('@/features/alerts/hooks', () => ({
   usePendingAlertsCount: () => mockUsePendingAlertsCount() as number,
 }));
 
+vi.mock('@powersync/react', () => ({
+  useStatus: () => ({
+    connected: true,
+    dataFlowStatus: { uploading: false, downloading: false },
+    lastSyncedAt: undefined,
+  }),
+}));
+
 function renderLayout(initialEntry: string = ROUTES.HOME) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>

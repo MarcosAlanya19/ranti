@@ -20,25 +20,39 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // globPatterns below already precaches the manifest's icon files;
+      // this avoids listing each one twice in the precache manifest.
+      includeManifestIcons: false,
       manifest: {
         name: 'Farmacia Inventario',
         short_name: 'Inventario',
         description: 'Sistema de gestión de inventarios para farmacia — offline-first',
         lang: 'es-PE',
+        dir: 'ltr',
         display: 'standalone',
         theme_color: '#0f766e',
         background_color: '#ffffff',
         start_url: '/',
+        scope: '/',
+        categories: ['business', 'medical'],
         icons: [
           {
             src: 'pwa-192x192.png',
             sizes: '192x192',
             type: 'image/png',
+            purpose: 'any',
           },
           {
             src: 'pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },
@@ -48,6 +62,15 @@ export default defineConfig({
         // whole point of this PWA is that SQLite/sync keep working
         // offline, so the SQLite engine itself can't be left uncached.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // See docs/DESIGN_NOTES.md for why these are spelled out explicitly.
+        globPatterns: ['**/*.{js,css,html,wasm,svg,png,webmanifest}'],
+        navigateFallback: 'index.html',
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /(^|\.)supabase\.co$/.test(url.hostname) || /powersync/i.test(url.hostname),
+            handler: 'NetworkOnly',
+          },
+        ],
       },
     }),
   ],
