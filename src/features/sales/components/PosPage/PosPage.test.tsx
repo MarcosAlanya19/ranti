@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { PosPage } from './PosPage';
+
+function renderPage(initialEntry = '/sales') {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <PosPage />
+    </MemoryRouter>,
+  );
+}
 
 const mockUseSale = vi.fn();
 
@@ -54,7 +63,7 @@ describe('PosPage', () => {
   it('shows "Nueva venta" before a sale has started', () => {
     mockUseSale.mockReturnValue(baseSale());
 
-    render(<PosPage />);
+    renderPage();
 
     expect(screen.getByRole('button', { name: 'Nueva venta' })).toBeInTheDocument();
   });
@@ -64,7 +73,7 @@ describe('PosPage', () => {
     mockUseSale.mockReturnValue(baseSale({ startSale }));
     const user = userEvent.setup();
 
-    render(<PosPage />);
+    renderPage();
     await user.click(screen.getByRole('button', { name: 'Nueva venta' }));
 
     expect(startSale).toHaveBeenCalledTimes(1);
@@ -79,7 +88,7 @@ describe('PosPage', () => {
       }),
     );
 
-    render(<PosPage />);
+    renderPage();
 
     expect(screen.getByText('Paracetamol')).toBeInTheDocument();
     expect(screen.getByText('Total: S/ 5.00')).toBeInTheDocument();
@@ -99,7 +108,7 @@ describe('PosPage', () => {
     );
     const user = userEvent.setup();
 
-    render(<PosPage />);
+    renderPage();
     await user.click(screen.getByRole('button', { name: 'Agregar una unidad de Paracetamol' }));
     await user.click(screen.getByRole('button', { name: 'Quitar' }));
 
@@ -119,7 +128,7 @@ describe('PosPage', () => {
     );
     const user = userEvent.setup();
 
-    render(<PosPage />);
+    renderPage();
     await user.click(screen.getByRole('button', { name: 'Confirmar venta' }));
 
     expect(confirmSale).toHaveBeenCalledTimes(1);
@@ -139,8 +148,16 @@ describe('PosPage', () => {
       }),
     );
 
-    render(<PosPage />);
+    renderPage();
 
     expect(screen.getByText('Venta registrada')).toBeInTheDocument();
+  });
+
+  it('seeds the product search field from ?q= on reload', () => {
+    mockUseSale.mockReturnValue(baseSale({ status: SALE_STATUS.InProgress }));
+
+    renderPage('/sales?q=para');
+
+    expect(screen.getByDisplayValue('para')).toBeInTheDocument();
   });
 });

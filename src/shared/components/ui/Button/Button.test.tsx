@@ -21,6 +21,18 @@ describe('Button', () => {
     expect(button.className).toContain('text-sm');
   });
 
+  it('applies the ghost variant and icon size classes', () => {
+    render(
+      <Button variant="ghost" size="icon" aria-label="Mostrar contraseña">
+        x
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'Mostrar contraseña' });
+    expect(button.className).toContain('bg-transparent');
+    expect(button.className).toContain('hover:bg-slate-100');
+    expect(button.className).toContain('p-2');
+  });
+
   it('disables the button and shows a spinner while isLoading', () => {
     render(<Button isLoading>Guardando</Button>);
     const button = screen.getByRole('button', { name: 'Guardando' });

@@ -1,2 +1,6 @@
-// Placeholder module — implementation pending in a later build phase.
-export {};
+export * from './InventoryPage';
+export * from './PurchaseEntryForm';
+export * from './AdjustmentForm';
+export * from './KardexView';
+export * from './PhysicalCountView';
+export * from './ProductPicker';

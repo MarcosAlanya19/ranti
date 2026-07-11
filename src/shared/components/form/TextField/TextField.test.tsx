@@ -15,6 +15,16 @@ const schema = z.object({
   email: z.string().min(1, 'El correo es obligatorio'),
 });
 
+interface TwoFieldValues {
+  email: string;
+  password: string;
+}
+
+const twoFieldSchema = z.object({
+  email: z.string().min(1, 'El correo es obligatorio'),
+  password: z.string().min(1, 'La contraseña es obligatoria'),
+});
+
 describe('TextField', () => {
   it('associates the label with the input', () => {
     renderWithForm(<TextField name="email" label="Correo electrónico" />);
@@ -42,5 +52,27 @@ describe('TextField', () => {
       <TextField name="password" label="Contraseña" trailing={<span>slot</span>} />,
     );
     expect(screen.getByText('slot')).toBeInTheDocument();
+  });
+
+  // Regression test: RHF's default shouldFocusError only works if register()'s
+  // ref actually reaches the <input> — verifies TextField doesn't break that.
+  it('focuses the first invalid field on submit (RHF shouldFocusError)', async () => {
+    const user = userEvent.setup();
+    renderWithForm<TwoFieldValues>(
+      <>
+        <TextField name="email" label="Correo electrónico" />
+        <TextField name="password" label="Contraseña" type="password" />
+        <button type="submit">Enviar</button>
+      </>,
+      {
+        defaultValues: { email: '', password: '' },
+        resolver: zodResolver(twoFieldSchema),
+      },
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(await screen.findByText('El correo es obligatorio')).toBeInTheDocument();
+    expect(screen.getByLabelText('Correo electrónico')).toHaveFocus();
   });
 });

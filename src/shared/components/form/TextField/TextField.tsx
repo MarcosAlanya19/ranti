@@ -29,8 +29,8 @@ export function TextField({
   const errorMessage = typeof fieldError?.message === 'string' ? fieldError.message : undefined;
 
   return (
-    <div>
-      <Text as="label" variant="label" htmlFor={name} className="mb-1 block">
+    <div className="flex flex-col gap-1">
+      <Text as="label" variant="label" htmlFor={name} className="block">
         {label}
       </Text>
       <div className="relative">
@@ -46,11 +46,7 @@ export function TextField({
           <div className="absolute inset-y-0 right-0 flex items-center pr-2">{trailing}</div>
         )}
       </div>
-      {errorMessage && (
-        <Text as="p" variant="error" className="mt-1">
-          {errorMessage}
-        </Text>
-      )}
+      {errorMessage && <Text as="p" variant="error">{errorMessage}</Text>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger';
-type ButtonSize = 'sm' | 'md';
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type ButtonSize = 'sm' | 'md' | 'icon';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -14,11 +14,13 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: 'bg-primary-600 text-white hover:bg-primary-700',
   secondary: 'bg-white text-primary-700 border border-primary-300 hover:bg-primary-50',
   danger: 'bg-danger text-white hover:brightness-110',
+  ghost: 'bg-transparent text-slate-600 hover:bg-slate-100',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: 'px-3 py-1.5 text-sm',
   md: 'px-4 py-2 text-base',
+  icon: 'p-2',
 };
 
 function Spinner() {

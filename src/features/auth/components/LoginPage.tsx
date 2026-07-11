@@ -42,8 +42,8 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <div className="w-full max-w-sm rounded-lg bg-white p-8 shadow">
-        <Text as="h1" variant="heading" className="mb-6 text-center">
+      <div className="flex w-full max-w-sm flex-col gap-6 rounded-lg bg-white p-8 shadow">
+        <Text as="h1" variant="heading" className="text-center">
           Iniciar sesión
         </Text>
         <Form form={form} onSubmit={onSubmit} className="space-y-4">

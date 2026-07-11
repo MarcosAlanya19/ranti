@@ -1,0 +1,101 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { purchaseEntrySchema } from '@/features/inventory/domain';
+import type { PurchaseEntryFormValues } from '@/features/inventory/domain';
+import { usePurchaseEntry } from '@/features/inventory/hooks';
+import type { Product } from '@/features/inventory/repository';
+import { Form, SelectField, TextField } from '@/shared/components/form';
+import { Button } from '@/shared/components/ui';
+import { ProductPicker } from '../ProductPicker';
+
+const DEFAULT_VALUES: PurchaseEntryFormValues = {
+  batchMode: 'new',
+  productUuid: '',
+  batchUuid: '',
+  batchNumber: '',
+  expiryDate: '',
+  unitCost: 0,
+  quantity: 1,
+};
+
+export function PurchaseEntryForm() {
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const { batches, loadBatches, submit, isLoading } = usePurchaseEntry();
+
+  const form = useForm<PurchaseEntryFormValues>({
+    resolver: zodResolver(purchaseEntrySchema),
+    mode: 'onTouched',
+    defaultValues: DEFAULT_VALUES,
+  });
+  const { control, setValue, formState } = form;
+  const batchMode = useWatch({ control, name: 'batchMode' });
+
+  function selectProduct(product: Product) {
+    setSelectedProduct(product);
+    setValue('productUuid', product.uuid, { shouldValidate: true });
+    setValue('batchUuid', '', { shouldValidate: true });
+    void loadBatches(product.uuid);
+  }
+
+  async function onSubmit(values: PurchaseEntryFormValues) {
+    const result = await submit(values);
+    if (result === undefined) return;
+    setSelectedProduct(null);
+    form.reset(DEFAULT_VALUES);
+  }
+
+  return (
+    <Form form={form} onSubmit={onSubmit} className="space-y-4">
+      <ProductPicker selectedProduct={selectedProduct} onSelect={selectProduct} />
+
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={batchMode === 'new' ? 'primary' : 'secondary'}
+          onClick={() => setValue('batchMode', 'new', { shouldValidate: true })}
+        >
+          Lote nuevo
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={batchMode === 'existing' ? 'primary' : 'secondary'}
+          onClick={() => setValue('batchMode', 'existing', { shouldValidate: true })}
+        >
+          Lote existente
+        </Button>
+      </div>
+
+      {batchMode === 'existing' ? (
+        <SelectField
+          name="batchUuid"
+          label="Lote"
+          placeholder="-- Selecciona un lote --"
+          options={batches.map((batch) => ({
+            value: batch.batchUuid,
+            label: `${batch.batchNumber} (stock: ${batch.stock})`,
+          }))}
+        />
+      ) : (
+        <>
+          <TextField name="batchNumber" label="Número de lote" />
+          <TextField name="expiryDate" label="Fecha de vencimiento" type="date" />
+          <TextField
+            name="unitCost"
+            label="Costo unitario (S/)"
+            type="number"
+            rules={{ valueAsNumber: true }}
+          />
+        </>
+      )}
+
+      <TextField name="quantity" label="Cantidad" type="number" rules={{ valueAsNumber: true }} />
+
+      <Button type="submit" disabled={!formState.isValid} isLoading={isLoading} fullWidth>
+        Registrar entrada
+      </Button>
+    </Form>
+  );
+}

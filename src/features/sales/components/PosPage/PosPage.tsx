@@ -1,13 +1,14 @@
 import { useQuery } from '@powersync/react';
-import { useState } from 'react';
 import { SALE_STATUS, useSale } from '@/features/sales/hooks';
 import { mapProductRow, searchProductsQuery } from '@/features/sales/repository';
+import { SearchField } from '@/shared/components/SearchField';
 import { Button, Text } from '@/shared/components/ui';
+import { useSearchParamState } from '@/shared/hooks';
 import { formatPEN, multiplyMoney } from '@/shared/money';
 import { SaleTicket } from '../SaleTicket';
 
 export function PosPage() {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useSearchParamState('q');
   const sale = useSale();
 
   const { sql, parameters } = searchProductsQuery(searchTerm);
@@ -24,8 +25,8 @@ export function PosPage() {
     sale.status === SALE_STATUS.Error;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6">
-      <Text as="h1" variant="heading" className="mb-6">
+    <div className="flex min-h-screen flex-col gap-6 bg-slate-50 p-6">
+      <Text as="h1" variant="heading">
         Punto de venta
       </Text>
 
@@ -33,28 +34,27 @@ export function PosPage() {
         <Button onClick={sale.startSale}>Nueva venta</Button>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
-          <section>
-            <Text as="label" variant="label" htmlFor="product-search" className="mb-1 block">
+          <section className="flex flex-col gap-3">
+            <Text as="label" variant="label" htmlFor="product-search" className="block">
               Buscar producto
             </Text>
-            <input
+            <SearchField
               id="product-search"
               value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
+              onSearch={setSearchTerm}
               placeholder="Nombre o código"
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-slate-800 focus:border-primary-600 focus:outline-none"
             />
-            <ul className="mt-3 space-y-2">
+            <ul className="space-y-2">
               {products.map((product) => (
                 <li
                   key={product.uuid}
                   className="flex items-center justify-between rounded-md border border-slate-200 bg-white p-2"
                 >
-                  <div>
+                  <div className="flex items-baseline gap-2">
                     <Text as="span" variant="body">
                       {product.name}
                     </Text>
-                    <Text as="span" variant="label" className="ml-2 text-slate-500">
+                    <Text as="span" variant="label" className="text-slate-500">
                       {formatPEN(product.unitPrice)}
                     </Text>
                   </div>
@@ -74,8 +74,8 @@ export function PosPage() {
             </ul>
           </section>
 
-          <section>
-            <Text as="h2" variant="subheading" className="mb-2">
+          <section className="flex flex-col gap-4">
+            <Text as="h2" variant="subheading">
               Carrito
             </Text>
             {sale.cart.length === 0 ? (
@@ -87,11 +87,11 @@ export function PosPage() {
                     key={line.productUuid}
                     className="flex items-center justify-between rounded-md border border-slate-200 bg-white p-2"
                   >
-                    <div>
+                    <div className="flex items-baseline gap-2">
                       <Text as="span" variant="body">
                         {line.productName}
                       </Text>
-                      <Text as="span" variant="label" className="ml-2 text-slate-500">
+                      <Text as="span" variant="label" className="text-slate-500">
                         {formatPEN(multiplyMoney(line.unitPrice, line.quantity))}
                       </Text>
                     </div>
@@ -124,11 +124,10 @@ export function PosPage() {
                 ))}
               </ul>
             )}
-            <Text as="p" variant="subheading" className="mt-4">
+            <Text as="p" variant="subheading">
               Total: {formatPEN(sale.total)}
             </Text>
             <Button
-              className="mt-4"
               fullWidth
               disabled={sale.cart.length === 0}
               isLoading={sale.status === SALE_STATUS.Saving}

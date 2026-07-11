@@ -7,11 +7,16 @@ export function HomePage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <div className="rounded-lg bg-white p-8 text-center shadow">
-        <Text as="h1" variant="heading" className="mb-6">
+      <div className="flex flex-col items-center gap-6 rounded-lg bg-white p-8 text-center shadow">
+        <Text as="h1" variant="heading">
           Inicio
         </Text>
-        <Button onClick={() => navigate(ROUTES.SALES)}>Punto de venta</Button>
+        <div className="flex justify-center gap-3">
+          <Button onClick={() => navigate(ROUTES.SALES)}>Punto de venta</Button>
+          <Button variant="secondary" onClick={() => navigate(ROUTES.INVENTORY)}>
+            Inventario
+          </Button>
+        </div>
       </div>
     </div>
   );

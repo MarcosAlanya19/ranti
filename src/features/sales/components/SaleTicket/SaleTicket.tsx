@@ -16,11 +16,11 @@ export function SaleTicket({ ticket, onNewSale }: SaleTicketProps) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-      <div className="w-full max-w-md rounded-lg bg-white p-6 shadow">
-        <Text as="h1" variant="heading" className="mb-4">
+      <div className="flex w-full max-w-md flex-col gap-4 rounded-lg bg-white p-6 shadow">
+        <Text as="h1" variant="heading">
           Venta registrada
         </Text>
-        <ul className="mb-4 space-y-1">
+        <ul className="space-y-1">
           {ticket.items.map((item) => (
             <li key={item.productUuid} className="flex justify-between">
               <Text as="span" variant="body">
@@ -32,12 +32,14 @@ export function SaleTicket({ ticket, onNewSale }: SaleTicketProps) {
             </li>
           ))}
         </ul>
-        <Text as="p" variant="subheading" className="mb-1">
-          Total: {formatPEN(ticket.total)}
-        </Text>
-        <Text as="p" variant="label" className="mb-4 text-slate-500">
-          Registrada en {durationSeconds} s — {formatDateTime(ticket.finishedAt)}
-        </Text>
+        <div className="flex flex-col gap-1">
+          <Text as="p" variant="subheading">
+            Total: {formatPEN(ticket.total)}
+          </Text>
+          <Text as="p" variant="label" className="text-slate-500">
+            Registrada en {durationSeconds} s — {formatDateTime(ticket.finishedAt)}
+          </Text>
+        </div>
         <Button onClick={onNewSale} fullWidth>
           Nueva venta
         </Button>

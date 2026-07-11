@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { RegisterOptions } from 'react-hook-form';
+import { Button } from '@/shared/components/ui';
 import { TextField } from '../TextField';
 
 interface PasswordFieldProps {
@@ -44,14 +45,15 @@ export function PasswordField({
       autoComplete={autoComplete}
       rules={rules}
       trailing={
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-          className="text-slate-500 hover:text-slate-700 focus:outline-none"
         >
           <EyeIcon crossed={visible} />
-        </button>
+        </Button>
       }
     />
   );

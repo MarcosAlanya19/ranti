@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, LoginPage, RequireAuth } from '@/features/auth/components';
+import { InventoryPage } from '@/features/inventory/components';
 import { PosPage } from '@/features/sales/components';
 import { ROUTES } from '@/shared/constants';
 import { Toaster } from '@/shared/services/toast';
@@ -27,6 +28,14 @@ export function App() {
               element={
                 <RequireAuth>
                   <PosPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path={ROUTES.INVENTORY}
+              element={
+                <RequireAuth>
+                  <InventoryPage />
                 </RequireAuth>
               }
             />
