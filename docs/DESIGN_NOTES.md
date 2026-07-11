@@ -168,6 +168,48 @@ not the client. `new Date()` is banned everywhere else via ESLint
 `no-restricted-syntax` so this stays the single seam; if that changes, a
 Temporal-polyfill or `dayjs` swap only touches this one module.
 
+## `features/alerts/domain/severity.ts` — color-free, presentation owns the mapping
+
+`alertSeverity(daysRemaining)` returns only the enum (`ALERT_SEVERITY.Danger/Warning/
+Success/None`) — no colors, no CSS. Mapping severity to semantic token classes
+(`bg-danger/10 text-danger`, etc.) lives in `components/AlertsInbox/AlertsInbox.tsx`,
+mirroring `features/inventory/components/KardexView/KardexView.tsx`'s
+`MOVEMENT_BADGE_CLASSES` pattern. Thresholds: ≤30 days Danger, ≤60 Warning, ≤90
+Success, >90 None; a negative `daysRemaining` (already expired) also lands in
+Danger since it's `<= 30`.
+
+## `supabase/migrations/002_expiry_alerts_generation.sql` — server-side alert generation
+
+`generate_expiry_alerts()` is a `security definer` Postgres function, scheduled daily
+at 06:00 UTC via `pg_cron` (Supabase's free tier supports this extension). For every
+non-deleted batch expiring within 90 days (or already expired) **with positive
+current stock**, it upserts an `expiry_alerts` row. Design points:
+
+- **Stock filter uses a live `SUM(inventory_movements.quantity)`, never a stored
+  column** — same "stock is derived, never stored" rule as the `current_stock` view
+  in `001_initial_schema.sql` (PROJECT_SPEC.md section 2, principle 1). A fully
+  sold-out or zeroed-out batch stops generating alerts even if it's still expiring
+  soon — there's nothing left to protect.
+- **`acknowledged` is never reset on the upsert's `do update`** — only
+  `days_remaining` is refreshed. Re-running the daily job must not un-acknowledge an
+  alert a pharmacist already dismissed; `updated_at` still advances via the existing
+  `trg_alerts_touch` trigger from 001.
+- **ADDITIVE schema change, flagged prominently**: 001's `expiry_alerts` table has no
+  unique constraint on `batch_uuid`, which an upsert needs as its conflict target.
+  This migration adds `create unique index if not exists expiry_alerts_batch_uuid_key
+  on expiry_alerts (batch_uuid)` — this only tightens a constraint the original
+  schema omitted; it does not reopen or alter any closed decision from
+  PROJECT_SPEC.md section 2/4.
+
+## `features/alerts/repository.ts` — ack is a local UPDATE, uploaded as PATCH
+
+`acknowledgeAlert(alertUuid)` is a plain local `UPDATE expiry_alerts SET
+acknowledged = 1 WHERE id = ?`. PowerSync's `uploadData()` (`connector.ts`) turns
+that into a PATCH against Supabase's `expiry_alerts` row (mapping local `id` back to
+Postgres `uuid`, per `uploadMapping.ts`); the `expiry_alerts_ack` RLS policy
+(branch-scoped `update`) is what actually authorizes the write server-side — the
+client never needs its own permission check beyond that.
+
 ## `src/shared/hooks/useMediaQuery` vs. Tailwind breakpoints
 
 Use Tailwind's `sm:`/`md:`/`lg:` classes for styling — that's CSS-first and free.

@@ -16,6 +16,9 @@ export function HomePage() {
           <Button variant="secondary" onClick={() => navigate(ROUTES.INVENTORY)}>
             Inventario
           </Button>
+          <Button variant="secondary" onClick={() => navigate(ROUTES.ALERTS)}>
+            Alertas
+          </Button>
         </div>
       </div>
     </div>

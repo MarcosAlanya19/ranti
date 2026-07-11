@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { usePendingAlertsCount } from '@/features/alerts/hooks';
 import { useAuth, useBranchName } from '@/features/auth/hooks';
 import { Button, Text } from '@/shared/components/ui';
 import { ROLES, ROUTES } from '@/shared/constants';
@@ -12,6 +13,7 @@ const NAV_ITEMS = [
   { to: ROUTES.HOME, label: 'Inicio' },
   { to: ROUTES.SALES, label: 'Punto de venta' },
   { to: ROUTES.INVENTORY, label: 'Inventario' },
+  { to: ROUTES.ALERTS, label: 'Alertas' },
 ] as const;
 
 function navLinkClassName({ isActive }: { isActive: boolean }): string {
@@ -26,6 +28,7 @@ export function SyncStatusSlot() {
 export function AppLayout() {
   const { profile, signOut } = useAuth();
   const branchName = useBranchName(profile?.branchUuid);
+  const pendingAlertsCount = usePendingAlertsCount();
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
@@ -38,6 +41,11 @@ export function AppLayout() {
             {NAV_ITEMS.map((item) => (
               <NavLink key={item.to} to={item.to} className={navLinkClassName}>
                 {item.label}
+                {item.to === ROUTES.ALERTS && pendingAlertsCount > 0 && (
+                  <span className="ml-2 rounded-full bg-danger px-1.5 py-0.5 text-xs font-medium text-white">
+                    {pendingAlertsCount}
+                  </span>
+                )}
               </NavLink>
             ))}
           </nav>

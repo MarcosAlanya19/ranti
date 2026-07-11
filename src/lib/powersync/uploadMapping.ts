@@ -23,6 +23,24 @@ export function assertKnownTable(table: string): SupabaseTableName {
   return table as SupabaseTableName;
 }
 
+// SQLite has no boolean type (stores 0/1); these Postgres columns are boolean
+// and PostgREST rejects JSON numbers for them — coerce on upload.
+const BOOLEAN_COLUMNS: Readonly<Partial<Record<SupabaseTableName, readonly string[]>>> = {
+  [TABLES.EXPIRY_ALERTS]: ['acknowledged'],
+};
+
+function coerceBooleanColumns(table: SupabaseTableName, data: Record<string, unknown>): Record<string, unknown> {
+  const columns = BOOLEAN_COLUMNS[table];
+  if (!columns) return data;
+  const result = { ...data };
+  for (const column of columns) {
+    if (column in result && result[column] !== null && result[column] !== undefined) {
+      result[column] = result[column] === 1 || result[column] === '1' || result[column] === true;
+    }
+  }
+  return result;
+}
+
 // PowerSync's local PK is `id`; Postgres's is `uuid` — strip both defensively.
 function omitIdKeys(data: Record<string, unknown> | undefined): Record<string, unknown> {
   if (!data) return {};
@@ -34,21 +52,27 @@ function omitIdKeys(data: Record<string, unknown> | undefined): Record<string, u
   return rest;
 }
 
-export function buildInsertPayload(entry: Pick<UploadCrudEntry, 'id' | 'opData'>): Record<string, unknown> {
-  return { uuid: entry.id, ...omitIdKeys(entry.opData) };
+export function buildInsertPayload(
+  entry: Pick<UploadCrudEntry, 'id' | 'opData'>,
+  table: SupabaseTableName,
+): Record<string, unknown> {
+  return { uuid: entry.id, ...coerceBooleanColumns(table, omitIdKeys(entry.opData)) };
 }
 
-export function buildUpdatePayload(entry: Pick<UploadCrudEntry, 'opData'>): Record<string, unknown> {
-  return omitIdKeys(entry.opData);
+export function buildUpdatePayload(
+  entry: Pick<UploadCrudEntry, 'opData'>,
+  table: SupabaseTableName,
+): Record<string, unknown> {
+  return coerceBooleanColumns(table, omitIdKeys(entry.opData));
 }
 
 export function toUploadOperation(entry: UploadCrudEntry): UploadOperation {
   const table = assertKnownTable(entry.table);
   switch (entry.op) {
     case 'PUT':
-      return { kind: 'insert', table, payload: buildInsertPayload(entry) };
+      return { kind: 'insert', table, payload: buildInsertPayload(entry, table) };
     case 'PATCH':
-      return { kind: 'update', table, uuid: entry.id, payload: buildUpdatePayload(entry) };
+      return { kind: 'update', table, uuid: entry.id, payload: buildUpdatePayload(entry, table) };
     case 'DELETE':
       return { kind: 'delete', table, uuid: entry.id };
     default:

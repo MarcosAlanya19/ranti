@@ -20,31 +20,63 @@ describe('assertKnownTable', () => {
 
 describe('buildInsertPayload', () => {
   it('maps the local id to the Postgres uuid column', () => {
-    const payload = buildInsertPayload({ id: 'row-1', opData: { name: 'Paracetamol' } });
+    const payload = buildInsertPayload({ id: 'row-1', opData: { name: 'Paracetamol' } }, 'products');
     expect(payload).toEqual({ uuid: 'row-1', name: 'Paracetamol' });
   });
 
   it('excludes any id/uuid keys carried in opData itself', () => {
-    const payload = buildInsertPayload({
-      id: 'row-1',
-      opData: { id: 'stale', uuid: 'stale', quantity: 5 },
-    });
+    const payload = buildInsertPayload(
+      {
+        id: 'row-1',
+        opData: { id: 'stale', uuid: 'stale', quantity: 5 },
+      },
+      'sale_items',
+    );
     expect(payload).toEqual({ uuid: 'row-1', quantity: 5 });
   });
 
   it('handles missing opData (all-null-column inserts)', () => {
-    expect(buildInsertPayload({ id: 'row-1' })).toEqual({ uuid: 'row-1' });
+    expect(buildInsertPayload({ id: 'row-1' }, 'products')).toEqual({ uuid: 'row-1' });
+  });
+
+  it('coerces SQLite integer booleans for boolean Postgres columns', () => {
+    const payload = buildInsertPayload(
+      { id: 'alert-1', opData: { acknowledged: 0, days_remaining: 12 } },
+      'expiry_alerts',
+    );
+    expect(payload).toEqual({ uuid: 'alert-1', acknowledged: false, days_remaining: 12 });
   });
 });
 
 describe('buildUpdatePayload', () => {
   it('passes through only the changed columns, excluding id', () => {
-    const payload = buildUpdatePayload({ opData: { id: 'stale', acknowledged: 1 } });
-    expect(payload).toEqual({ acknowledged: 1 });
+    const payload = buildUpdatePayload({ opData: { id: 'stale', quantity: 3 } }, 'sale_items');
+    expect(payload).toEqual({ quantity: 3 });
   });
 
   it('returns an empty object when opData is missing', () => {
-    expect(buildUpdatePayload({})).toEqual({});
+    expect(buildUpdatePayload({}, 'products')).toEqual({});
+  });
+
+  it('coerces acknowledged 1/0 to true/false for expiry_alerts', () => {
+    expect(buildUpdatePayload({ opData: { acknowledged: 1 } }, 'expiry_alerts')).toEqual({
+      acknowledged: true,
+    });
+    expect(buildUpdatePayload({ opData: { acknowledged: '1' } }, 'expiry_alerts')).toEqual({
+      acknowledged: true,
+    });
+    expect(buildUpdatePayload({ opData: { acknowledged: 0 } }, 'expiry_alerts')).toEqual({
+      acknowledged: false,
+    });
+  });
+
+  it('leaves null boolean columns and other tables untouched', () => {
+    expect(buildUpdatePayload({ opData: { acknowledged: null } }, 'expiry_alerts')).toEqual({
+      acknowledged: null,
+    });
+    expect(buildUpdatePayload({ opData: { quantity: 1 } }, 'inventory_movements')).toEqual({
+      quantity: 1,
+    });
   });
 });
 
@@ -63,7 +95,7 @@ describe('toUploadOperation', () => {
     });
   });
 
-  it('maps a PATCH entry to an update operation keyed by uuid', () => {
+  it('maps a PATCH entry to an update operation keyed by uuid, coercing booleans', () => {
     const operation = toUploadOperation({
       id: 'alert-1',
       table: 'expiry_alerts',
@@ -74,7 +106,7 @@ describe('toUploadOperation', () => {
       kind: 'update',
       table: 'expiry_alerts',
       uuid: 'alert-1',
-      payload: { acknowledged: 1 },
+      payload: { acknowledged: true },
     });
   });
 

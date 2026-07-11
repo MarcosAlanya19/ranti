@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AlertsInbox } from '@/features/alerts/components';
 import { AuthProvider, LoginPage, RequireAuth } from '@/features/auth/components';
 import { InventoryPage } from '@/features/inventory/components';
 import { PosPage } from '@/features/sales/components';
@@ -26,6 +27,7 @@ export function App() {
               <Route path={ROUTES.HOME} element={<HomePage />} />
               <Route path={ROUTES.SALES} element={<PosPage />} />
               <Route path={ROUTES.INVENTORY} element={<InventoryPage />} />
+              <Route path={ROUTES.ALERTS} element={<AlertsInbox />} />
             </Route>
             <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
           </Routes>
