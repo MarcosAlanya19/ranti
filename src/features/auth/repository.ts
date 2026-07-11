@@ -4,8 +4,7 @@ import { TABLES } from '@/shared/constants';
 import type { Profile } from './domain/profile';
 import { parseProfile } from './domain/profile';
 
-// The ONLY module in this feature allowed to import src/lib/supabase.
-// Hooks (src/features/auth/hooks) must call this repository, never supabase directly.
+// Only module in this feature allowed to import src/lib/supabase — hooks must go through here.
 
 export async function signInWithPassword(email: string, password: string): Promise<Session> {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -33,7 +32,6 @@ export async function getSession(): Promise<Session | null> {
   return data.session;
 }
 
-// Passthrough so hooks never need to import supabase directly.
 export function onAuthStateChange(
   callback: (event: AuthChangeEvent, session: Session | null) => void,
 ): { unsubscribe: () => void } {

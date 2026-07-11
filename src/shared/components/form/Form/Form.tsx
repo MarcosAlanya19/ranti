@@ -9,9 +9,6 @@ interface FormProps<TFieldValues extends FieldValues> {
   className?: string;
 }
 
-// Wraps FormProvider + <form onSubmit={handleSubmit(...)}> so pages compose
-// <TextField>/<PasswordField> declaratively instead of wiring register()/
-// formState by hand.
 export function Form<TFieldValues extends FieldValues>({
   form,
   onSubmit,

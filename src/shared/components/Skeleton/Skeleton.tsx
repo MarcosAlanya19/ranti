@@ -3,9 +3,7 @@ interface SkeletonProps {
   lines?: number;
 }
 
-// Presentational loading placeholder — no data, no logic. `lines` renders a
-// stack of independent pulsing blocks (e.g. paragraph/list placeholders);
-// omit it for a single block (e.g. an avatar or button placeholder).
+// `lines` > 1 renders a stack of independent pulsing blocks instead of one.
 export function Skeleton({ className = 'h-4 w-full', lines }: SkeletonProps) {
   if (lines && lines > 1) {
     return (

@@ -14,9 +14,6 @@ interface RenderWithFormResult<TFieldValues extends FieldValues> extends ReturnT
   form: UseFormReturn<TFieldValues>;
 }
 
-// Test-only helper: mounts children inside a react-hook-form <Form> so
-// TextField/PasswordField (which read useFormContext) can be exercised in
-// isolation, without every test wiring up register()/formState by hand.
 export function renderWithForm<TFieldValues extends FieldValues>(
   children: ReactNode,
   options: RenderWithFormOptions<TFieldValues> = {},

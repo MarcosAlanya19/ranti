@@ -1,0 +1,59 @@
+# PowerSync Sync Rules — reference copy for configuring the PowerSync Cloud
+# instance (paste this into the PowerSync dashboard's Sync Rules editor).
+# This file is NOT read by the app at runtime; it documents the bucket
+# definitions that must be configured server-side, verbatim from
+# docs/PROJECT_SPEC.md section 5. Keep both in sync if either changes.
+#
+# Notes:
+# - The admin consolidated dashboard is online-only: it queries Supabase
+#   views directly and does not sync every branch to the device.
+# - Uploads do NOT go through Sync Rules: src/lib/powersync/connector.ts's
+#   uploadData() writes via the Supabase client, and RLS is the write gate.
+
+bucket_definitions:
+
+  # Shared catalog: every authenticated user
+  global:
+    data:
+      - SELECT uuid AS id, name, address
+        FROM branches
+        WHERE deleted_at IS NULL
+      - SELECT uuid AS id, code, name, description, unit_price
+        FROM products
+        WHERE deleted_at IS NULL
+
+  # Each user syncs only their own profile row
+  user_profile:
+    parameters: SELECT request.user_id() AS profile_id
+    data:
+      - SELECT uuid AS id, branch_uuid, role, full_name
+        FROM profiles
+        WHERE uuid = bucket.profile_id
+
+  # Branch partition: SQLite of branch 1 never contains branch 2 data
+  by_branch:
+    parameters: >
+      SELECT branch_uuid
+      FROM profiles
+      WHERE uuid = request.user_id()
+    data:
+      - SELECT uuid AS id, product_uuid, branch_uuid, batch_number,
+               expiry_date, unit_cost
+        FROM batches
+        WHERE branch_uuid = bucket.branch_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, batch_uuid, branch_uuid, movement_type,
+               quantity, user_uuid, reference_uuid, created_at
+        FROM inventory_movements
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, branch_uuid, user_uuid, started_at,
+               finished_at, total_amount
+        FROM sales
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, sale_uuid, batch_uuid, branch_uuid,
+               quantity, unit_price
+        FROM sale_items
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, batch_uuid, branch_uuid, days_remaining,
+               acknowledged, generated_at
+        FROM expiry_alerts
+        WHERE branch_uuid = bucket.branch_uuid

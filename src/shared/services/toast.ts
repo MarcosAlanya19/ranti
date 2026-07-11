@@ -1,9 +1,6 @@
 import { toast } from 'sonner';
 
-// The ONLY module allowed to import 'sonner' directly — enforced by the
-// no-restricted-imports override in eslint.config.js. Everything else must
-// go through this wrapper (both `notify` and the re-exported `Toaster`) so
-// the toast library stays swappable.
+// Only module allowed to import 'sonner' directly (enforced in eslint.config.js).
 export { Toaster } from 'sonner';
 
 export const notify = {

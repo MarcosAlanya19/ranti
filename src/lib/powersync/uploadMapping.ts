@@ -1,0 +1,71 @@
+import { TABLES } from './tables';
+
+export type SupabaseTableName = (typeof TABLES)[keyof typeof TABLES];
+
+const KNOWN_TABLES: ReadonlySet<string> = new Set(Object.values(TABLES));
+
+export interface UploadCrudEntry {
+  id: string;
+  table: string;
+  op: string;
+  opData?: Record<string, unknown>;
+}
+
+export type UploadOperation =
+  | { kind: 'insert'; table: SupabaseTableName; payload: Record<string, unknown> }
+  | { kind: 'update'; table: SupabaseTableName; uuid: string; payload: Record<string, unknown> }
+  | { kind: 'delete'; table: SupabaseTableName; uuid: string };
+
+export function assertKnownTable(table: string): SupabaseTableName {
+  if (!KNOWN_TABLES.has(table)) {
+    throw new Error(`uploadData: unknown local table "${table}" has no Supabase mapping`);
+  }
+  return table as SupabaseTableName;
+}
+
+// PowerSync's local PK is `id`; Postgres's is `uuid` — strip both defensively.
+function omitIdKeys(data: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!data) return {};
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (key === 'id' || key === 'uuid') continue;
+    rest[key] = value;
+  }
+  return rest;
+}
+
+export function buildInsertPayload(entry: Pick<UploadCrudEntry, 'id' | 'opData'>): Record<string, unknown> {
+  return { uuid: entry.id, ...omitIdKeys(entry.opData) };
+}
+
+export function buildUpdatePayload(entry: Pick<UploadCrudEntry, 'opData'>): Record<string, unknown> {
+  return omitIdKeys(entry.opData);
+}
+
+export function toUploadOperation(entry: UploadCrudEntry): UploadOperation {
+  const table = assertKnownTable(entry.table);
+  switch (entry.op) {
+    case 'PUT':
+      return { kind: 'insert', table, payload: buildInsertPayload(entry) };
+    case 'PATCH':
+      return { kind: 'update', table, uuid: entry.id, payload: buildUpdatePayload(entry) };
+    case 'DELETE':
+      return { kind: 'delete', table, uuid: entry.id };
+    default:
+      throw new Error(`uploadData: unknown CRUD op "${entry.op}" for table "${entry.table}"`);
+  }
+}
+
+// 23505 on retry = row already applied, treat as success. Class 22/23
+// (other) and 42501 (RLS) are permanent — never retry.
+const DUPLICATE_KEY_CODE = '23505';
+const FATAL_CODE_PATTERNS = [/^22\d{3}$/, /^23\d{3}$/, /^42501$/];
+
+export function isDuplicateKeyError(code: string | null | undefined): boolean {
+  return code === DUPLICATE_KEY_CODE;
+}
+
+export function isFatalPostgrestError(code: string | null | undefined): boolean {
+  if (!code || isDuplicateKeyError(code)) return false;
+  return FATAL_CODE_PATTERNS.some((pattern) => pattern.test(code));
+}

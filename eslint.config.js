@@ -24,6 +24,21 @@ const noDirectSonnerImport = {
   message: "Import 'notify' from '@/shared/services/toast' instead of 'sonner' directly.",
 };
 
+// currency.js may only be imported by its wrapper (src/shared/money/money.ts) —
+// see the override below that lifts this ban for that one file.
+const noDirectCurrencyJsImport = {
+  name: 'currency.js',
+  message: "Import the money helpers from '@/shared/money' instead of 'currency.js' directly.",
+};
+
+// `new Date()` may only be constructed inside its wrapper
+// (src/shared/datetime/datetime.ts) — see the overrides below that lift this
+// ban for that one file and for test files (fixture dates).
+const noNewDateExpression = {
+  selector: "NewExpression[callee.name='Date']",
+  message: "Use 'nowIso' (or another helper) from '@/shared/datetime' instead of constructing 'new Date()' directly.",
+};
+
 // Feature folders under src/features/. Used to build the cross-feature
 // isolation zones below (each feature may only be reached from outside
 // through one of its barrel (index.ts) files).
@@ -93,8 +108,13 @@ export default tseslint.config(
 
       'no-restricted-imports': [
         'error',
-        { patterns: [noDeepRelativeImports], paths: [noDirectSonnerImport] },
+        {
+          patterns: [noDeepRelativeImports],
+          paths: [noDirectSonnerImport, noDirectCurrencyJsImport],
+        },
       ],
+
+      'no-restricted-syntax': ['error', noNewDateExpression],
 
       // Encodes the layer dependency rule from docs/PROJECT_SPEC.md section 6:
       //   components -> hooks -> domain + repository -> lib
@@ -105,14 +125,15 @@ export default tseslint.config(
           zones: [
             {
               // domain/ is pure business logic: no lib/ (PowerSync/Supabase),
-              // no components/hooks. src/shared/constants/** stays reachable
-              // because it isn't listed as a "from" here.
+              // no components/hooks. src/shared/constants/**, src/shared/money/**,
+              // and src/shared/datetime/** stay reachable because none is listed
+              // as a "from" here.
               target: './src/features/*/domain/**',
               from: ['./src/lib/**', './src/features/*/components/**', './src/features/*/hooks/**'],
               message:
                 'domain/ must stay pure business logic — it must not import from lib/ (PowerSync/Supabase) ' +
-                'or from components/hooks. Only src/shared/constants/** is allowed as a cross-layer ' +
-                'dependency (PROJECT_SPEC.md section 6).',
+                'or from components/hooks. Only src/shared/constants/**, src/shared/money/**, and ' +
+                'src/shared/datetime/** are allowed as cross-layer dependencies (PROJECT_SPEC.md section 6).',
             },
             {
               target: './src/shared/**',
@@ -129,12 +150,20 @@ export default tseslint.config(
               // Only a feature's own repository.ts (and lib/ itself, matched
               // below) may import lib/ directly — components and hooks must
               // go through the repository instead.
+              //
+              // src/app/** is deliberately NOT in this list: it's the
+              // composition root, not a feature. There is no repository.ts
+              // equivalent at that layer, and inventing one just to satisfy
+              // this rule would add indirection with no benefit. app/
+              // wiring lib/ directly is how SystemProvider.tsx installs the
+              // PowerSync context/connector (PROJECT_SPEC.md section 8) —
+              // the ban here targets feature components/hooks bypassing
+              // their repository, not the app shell.
               target: [
                 './src/features/*/components/**',
                 './src/features/*/hooks/**',
                 './src/features/*/context/**',
                 './src/features/*/constants.ts',
-                './src/app/**',
               ],
               from: './src/lib/**',
               message:
@@ -166,6 +195,7 @@ export default tseslint.config(
               name: 'react-dom',
               message: 'domain/ must be pure and framework-agnostic — it must not import react-dom (PROJECT_SPEC.md section 6).',
             },
+            noDirectCurrencyJsImport,
           ],
         },
       ],
@@ -177,6 +207,32 @@ export default tseslint.config(
     files: ['src/shared/services/toast.ts'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [noDeepRelativeImports] }],
+    },
+  },
+  {
+    // The one file allowed to import 'currency.js' directly — lifts the
+    // repo-wide ban above back down to just the deep-relative-import rule.
+    files: ['src/shared/money/money.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [noDeepRelativeImports] }],
+    },
+  },
+  {
+    // The one file allowed to construct 'new Date()' — lifts the repo-wide
+    // no-restricted-syntax ban above. Flat config replaces (not merges) a
+    // rule per matching file, so this override must re-declare the rule as
+    // "off" rather than rely on the repo-wide block being skipped.
+    files: ['src/shared/datetime/datetime.ts'],
+    rules: {
+      'no-restricted-syntax': 'off',
+    },
+  },
+  {
+    // Tests may construct 'new Date()' directly to build fixture instants —
+    // lifts the repo-wide no-restricted-syntax ban for test files only.
+    files: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': 'off',
     },
   },
   prettier,

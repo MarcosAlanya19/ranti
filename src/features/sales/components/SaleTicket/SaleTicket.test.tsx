@@ -1,0 +1,44 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { SaleTicketData } from '@/features/sales/hooks';
+import { SaleTicket } from './SaleTicket';
+
+const ticket: SaleTicketData = {
+  saleUuid: 'sale-1',
+  items: [
+    { productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2, quantity: 3 },
+    { productUuid: 'p2', productName: 'Ibuprofeno', unitPrice: 5, quantity: 1 },
+  ],
+  total: 11,
+  startedAt: '2026-07-11T10:00:00.000Z',
+  finishedAt: '2026-07-11T10:00:45.000Z',
+};
+
+describe('SaleTicket', () => {
+  it('renders every item, its line total, and the sale total', () => {
+    render(<SaleTicket ticket={ticket} onNewSale={vi.fn()} />);
+
+    expect(screen.getByText('Paracetamol x3')).toBeInTheDocument();
+    expect(screen.getByText('S/ 6.00')).toBeInTheDocument();
+    expect(screen.getByText('Ibuprofeno x1')).toBeInTheDocument();
+    expect(screen.getByText('Total: S/ 11.00')).toBeInTheDocument();
+  });
+
+  it('shows the registration duration derived from started/finished timestamps', () => {
+    render(<SaleTicket ticket={ticket} onNewSale={vi.fn()} />);
+
+    expect(screen.getByText(/Registrada en 45 s/)).toBeInTheDocument();
+  });
+
+  it('calls onNewSale when the action button is clicked', async () => {
+    const user = userEvent.setup();
+    const onNewSale = vi.fn();
+    render(<SaleTicket ticket={ticket} onNewSale={onNewSale} />);
+
+    await user.click(screen.getByRole('button', { name: 'Nueva venta' }));
+
+    expect(onNewSale).toHaveBeenCalledTimes(1);
+  });
+});
