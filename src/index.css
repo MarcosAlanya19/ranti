@@ -1,1 +1,21 @@
 @import 'tailwindcss';
+
+@theme {
+  /* Pharmacy-appropriate teal scale — teal-700 (#0f766e) matches the PWA
+     manifest theme_color in vite.config.ts. Usable as bg-primary-600, etc. */
+  --color-primary-50: #f0fdfa;
+  --color-primary-100: #ccfbf1;
+  --color-primary-200: #99f6e4;
+  --color-primary-300: #5eead4;
+  --color-primary-400: #2dd4bf;
+  --color-primary-500: #14b8a6;
+  --color-primary-600: #0d9488;
+  --color-primary-700: #0f766e;
+  --color-primary-800: #115e59;
+  --color-primary-900: #134e4a;
+  --color-primary-950: #042f2e;
+
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+}

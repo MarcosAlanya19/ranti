@@ -1,12 +1,27 @@
-// Placeholder shell for the app. Providers (PowerSync, Supabase, routing)
-// will be wired here in later phases.
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, LoginPage, RequireAuth } from '@/features/auth/components';
+import { ROUTES } from '@/shared/constants';
+import { Toaster } from '@/shared/services/toast';
+import { HomePage } from './HomePage';
+
 export function App() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
-      <div className="rounded-lg bg-white p-8 text-center shadow">
-        <h1 className="text-2xl font-semibold text-slate-800">Sistema de Inventario — Farmacia</h1>
-        <p className="mt-2 text-slate-500">Módulo en construcción.</p>
-      </div>
-    </div>
+    <BrowserRouter>
+      <Toaster richColors position="top-right" />
+      <AuthProvider>
+        <Routes>
+          <Route path={ROUTES.LOGIN} element={<LoginPage />} />
+          <Route
+            path={ROUTES.HOME}
+            element={
+              <RequireAuth>
+                <HomePage />
+              </RequireAuth>
+            }
+          />
+          <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
