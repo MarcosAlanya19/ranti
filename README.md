@@ -1,10 +1,16 @@
-# Farmacia Inventario
+# Ranti
 
-Sistema de gestión de inventarios offline-first para una microempresa farmacéutica
-con dos sedes en Huanta, Ayacucho. Es una PWA (React + Vite) que guarda los datos
-localmente en SQLite (vía PowerSync) y sincroniza automáticamente con Supabase
-(Postgres) al recuperar conexión, permitiendo vender, registrar entradas de
-inventario y ver alertas de vencimiento incluso sin internet.
+Ranti ("intercambio" en quechua: rantiy, comprar; rantikuy, vender) es una PWA
+de gestión de inventario y ventas offline-first para pequeños negocios. Guarda
+los datos localmente en SQLite (vía PowerSync) y sincroniza automáticamente con
+Supabase (Postgres) al recuperar conexión, permitiendo vender, registrar
+entradas de inventario y ver alertas de vencimiento incluso sin internet.
+
+Este repositorio es también el artefacto central de una tesis de pregrado: el
+caso de estudio es una microempresa farmacéutica con dos sedes en Huanta,
+Ayacucho, cuyos requisitos (offline-first, costo cero, indicadores de tesis)
+moldearon el diseño del sistema — ver `docs/PROJECT_SPEC.md` para el detalle
+completo de ese caso de estudio.
 
 ## Requisitos
 
@@ -72,15 +78,6 @@ alias `@/` (por ejemplo `@/shared/constants`) en vez de rutas relativas
 profundas (`../../`), lo cual también está reforzado por lint
 (`no-restricted-imports`).
 
-## Variables de entorno
-
-Copiar `.env.example` a `.env` y completar con los valores de tu proyecto de
-Supabase y de tu instancia de PowerSync Cloud:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-- `VITE_POWERSYNC_URL`
-
 ## Modo offline
 
 El sistema está diseñado para operar 100% sin conexión en las sedes, donde el
@@ -108,3 +105,95 @@ suben solas y de forma idempotente en cuanto vuelve la señal. El indicador de
 estado de sincronización en la barra superior (`src/app/SyncStatus.tsx`)
 muestra en todo momento si la app está sincronizada, sincronizando, o
 trabajando localmente sin conexión.
+
+## Puesta en producción (pasos manuales)
+
+Estos pasos no los puede automatizar Claude Code (PROJECT_SPEC.md, sección
+10): requieren crear cuentas y proyectos en paneles de terceros. Hacerlos una
+sola vez, en este orden.
+
+### a) Supabase
+
+1. Crear un proyecto nuevo en [supabase.com](https://supabase.com) (plan
+   gratuito).
+2. Abrir el **SQL Editor** del proyecto y correr, **en este orden**:
+   1. `supabase/migrations/001_initial_schema.sql` — tablas, vistas, RLS,
+      índices y triggers.
+   2. `supabase/migrations/002_expiry_alerts_generation.sql` — función
+      `generate_expiry_alerts()` y su tarea programada con `pg_cron`.
+3. Si el `create extension if not exists pg_cron;` de la migración 002
+   falla por permisos, habilitar la extensión manualmente desde
+   **Database > Extensions** en el panel de Supabase y volver a correr solo
+   la línea `select cron.schedule(...)` de esa migración.
+4. Crear un usuario por cada vendedor/administrador en **Authentication >
+   Users**, y luego insertar su fila en `profiles` (sede y rol) con un SQL
+   como este, reemplazando los valores:
+
+   ```sql
+   insert into profiles (uuid, branch_uuid, role, full_name)
+   values (
+     '00000000-0000-0000-0000-000000000000', -- uuid del usuario creado en Auth
+     (select uuid from branches where name = 'Sede Huanta Centro'),
+     'seller', -- o 'admin'
+     'Nombre Apellido'
+   );
+   ```
+
+### b) PowerSync Cloud
+
+1. Crear una instancia en [powersync.com](https://www.powersync.com) (plan
+   gratuito).
+2. Conectarla al proyecto de Supabase creado en el paso anterior (cadena de
+   conexión de Postgres, disponible en **Settings > Database** de Supabase).
+3. Pegar el contenido de `sync_rules.yaml` (raíz del repo) en la sección de
+   Sync Rules de la instancia de PowerSync.
+
+### c) Variables de entorno
+
+Copiar `.env.example` a `.env` y completar con los valores obtenidos en los
+pasos (a) y (b):
+
+- `VITE_SUPABASE_URL` — URL del proyecto (Supabase > Settings > API).
+- `VITE_SUPABASE_ANON_KEY` — clave anónima (Supabase > Settings > API).
+- `VITE_POWERSYNC_URL` — URL de la instancia de PowerSync Cloud.
+
+### d) Cloudflare Pages
+
+1. Conectar este repositorio en [Cloudflare Pages](https://pages.cloudflare.com)
+   (plan gratuito).
+2. Build command: `npm run build`.
+3. Output directory: `dist`.
+4. Cargar las mismas variables de entorno del paso (c) en la configuración
+   del proyecto de Cloudflare Pages (**Settings > Environment variables**).
+
+> **Nota sobre los íconos PWA:** `public/pwa-192x192.png` y
+> `public/pwa-512x512.png` se generaron a partir de `public/icon.svg`
+> (fuente vectorial versionada en el repo) con la herramienta de miniaturas
+> de macOS. Si más adelante se rediseña el ícono, basta con editar
+> `icon.svg` y volver a rasterizarlo (por ejemplo con
+> [realfavicongenerator.net](https://realfavicongenerator.net)) antes de
+> publicar.
+
+### e) CI / Backup (GitHub Actions)
+
+El repo incluye dos workflows en `.github/workflows/`:
+
+- **`ci.yml`** — en cada push a `main` y en cada pull request corre
+  `npm run lint`, `npm test` y `npm run build`. No requiere configuración
+  adicional.
+- **`backup.yml`** — todos los días a las 03:17 UTC (y también manualmente
+  desde la pestaña Actions) hace un `pg_dump` de la base de Supabase, lo
+  comprime y lo sube como artefacto (se conserva 14 días). Esta consulta
+  además funciona como "keep-alive" del plan gratuito de Supabase, que
+  pausa proyectos inactivos por más de una semana.
+
+  Para que este workflow funcione hay que configurar un secreto en el
+  repositorio:
+
+  1. En Supabase: **Settings > Database > Connection string > Session
+     pooler** — copiar esa cadena de conexión (incluye usuario y contraseña).
+  2. En GitHub: **Settings > Secrets and variables > Actions > New
+     repository secret**, nombre `SUPABASE_DB_URL`, valor la cadena copiada.
+
+  Si el secreto no está configurado, el workflow falla explícitamente con
+  un error claro en vez de terminar en verde sin haber hecho el backup.

@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { BRANDING } from './src/shared/branding';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -24,17 +25,17 @@ export default defineConfig({
       // this avoids listing each one twice in the precache manifest.
       includeManifestIcons: false,
       manifest: {
-        name: 'Farmacia Inventario',
-        short_name: 'Inventario',
-        description: 'Sistema de gestión de inventarios para farmacia — offline-first',
+        name: BRANDING.name,
+        short_name: BRANDING.shortName,
+        description: BRANDING.description,
         lang: 'es-PE',
         dir: 'ltr',
         display: 'standalone',
-        theme_color: '#0f766e',
-        background_color: '#ffffff',
+        theme_color: BRANDING.themeColor,
+        background_color: BRANDING.backgroundColor,
         start_url: '/',
         scope: '/',
-        categories: ['business', 'medical'],
+        categories: ['business', 'productivity'],
         icons: [
           {
             src: 'pwa-192x192.png',

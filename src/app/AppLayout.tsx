@@ -1,7 +1,8 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { usePendingAlertsCount } from '@/features/alerts/hooks';
 import { useAuth, useBranchName } from '@/features/auth/hooks';
-import { Button, Text } from '@/shared/components/ui';
+import { BRANDING } from '@/shared/branding';
+import { Button, Logo, Text } from '@/shared/components/ui';
 import { ROLES, ROUTES } from '@/shared/constants';
 import { SyncStatus } from './SyncStatus';
 
@@ -33,9 +34,12 @@ export function AppLayout() {
     <div className="flex min-h-screen flex-col bg-slate-50">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3">
         <div className="flex flex-wrap items-center gap-6">
-          <Text as="span" variant="subheading">
-            Farmacia
-          </Text>
+          <div className="flex items-center gap-2 text-primary-700">
+            <Logo size={22} />
+            <Text as="span" variant="subheading">
+              {BRANDING.name}
+            </Text>
+          </div>
           <nav className="flex flex-wrap gap-4">
             {navItems.map((item) => (
               <NavLink key={item.to} to={item.to} className={navLinkClassName}>

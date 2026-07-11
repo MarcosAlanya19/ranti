@@ -15,7 +15,7 @@ export function SaleTicket({ ticket, onNewSale }: SaleTicketProps) {
   );
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+    <div className="flex flex-1 items-center justify-center p-6">
       <div className="flex w-full max-w-md flex-col gap-4 rounded-lg bg-white p-6 shadow">
         <Text as="h1" variant="heading">
           Venta registrada
