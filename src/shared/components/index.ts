@@ -1,3 +1,4 @@
+export * from './Select';
 export * from './Skeleton';
 export * from './SearchField';
 export * from './Table';

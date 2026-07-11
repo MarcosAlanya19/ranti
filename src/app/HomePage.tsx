@@ -1,9 +1,11 @@
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/features/auth/hooks';
 import { Button, Text } from '@/shared/components/ui';
-import { ROUTES } from '@/shared/constants';
+import { ROLES, ROUTES } from '@/shared/constants';
 
 export function HomePage() {
   const navigate = useNavigate();
+  const { profile } = useAuth();
 
   return (
     <div className="flex flex-1 items-center justify-center">
@@ -19,6 +21,11 @@ export function HomePage() {
           <Button variant="secondary" onClick={() => navigate(ROUTES.ALERTS)}>
             Alertas
           </Button>
+          {profile?.role === ROLES.Admin && (
+            <Button variant="secondary" onClick={() => navigate(ROUTES.DASHBOARD)}>
+              Dashboard
+            </Button>
+          )}
         </div>
       </div>
     </div>

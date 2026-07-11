@@ -17,6 +17,8 @@ const NAV_ITEMS = [
   { to: ROUTES.ALERTS, label: 'Alertas' },
 ] as const;
 
+const DASHBOARD_NAV_ITEM = { to: ROUTES.DASHBOARD, label: 'Dashboard' } as const;
+
 function navLinkClassName({ isActive }: { isActive: boolean }): string {
   return isActive ? 'font-medium text-primary-700' : 'text-slate-600 hover:text-primary-600';
 }
@@ -25,6 +27,7 @@ export function AppLayout() {
   const { profile, signOut } = useAuth();
   const branchName = useBranchName(profile?.branchUuid);
   const pendingAlertsCount = usePendingAlertsCount();
+  const navItems = profile?.role === ROLES.Admin ? [...NAV_ITEMS, DASHBOARD_NAV_ITEM] : NAV_ITEMS;
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
@@ -34,7 +37,7 @@ export function AppLayout() {
             Farmacia
           </Text>
           <nav className="flex flex-wrap gap-4">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <NavLink key={item.to} to={item.to} className={navLinkClassName}>
                 {item.label}
                 {item.to === ROUTES.ALERTS && pendingAlertsCount > 0 && (

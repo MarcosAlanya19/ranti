@@ -1,11 +1,8 @@
 import type { RegisterOptions } from 'react-hook-form';
 import { useFormContext } from 'react-hook-form';
+import { Select } from '@/shared/components/Select';
+import type { SelectOption } from '@/shared/components/Select';
 import { Text } from '@/shared/components/ui';
-
-interface SelectOption {
-  value: string;
-  label: string;
-}
 
 interface SelectFieldProps {
   name: string;
@@ -29,23 +26,14 @@ export function SelectField({ name, label, options, placeholder, rules }: Select
       <Text as="label" variant="label" htmlFor={name} className="block">
         {label}
       </Text>
-      <select
+      <Select
         id={name}
+        options={options}
+        placeholder={placeholder}
         aria-invalid={fieldError ? true : undefined}
+        className="w-full"
         {...register(name, rules)}
-        className="w-full rounded-md border border-slate-300 px-3 py-2 text-slate-800 focus:border-primary-600 focus:outline-none"
-      >
-        {placeholder && (
-          <option value="" disabled>
-            {placeholder}
-          </option>
-        )}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      />
       {errorMessage && <Text as="p" variant="error">{errorMessage}</Text>}
     </div>
   );
