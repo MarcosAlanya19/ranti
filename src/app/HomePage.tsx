@@ -6,7 +6,7 @@ export function HomePage() {
   const navigate = useNavigate();
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50">
+    <div className="flex flex-1 items-center justify-center">
       <div className="flex flex-col items-center gap-6 rounded-lg bg-white p-8 text-center shadow">
         <Text as="h1" variant="heading">
           Inicio

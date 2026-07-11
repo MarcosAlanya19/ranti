@@ -167,3 +167,9 @@ explicit) — all date arithmetic (FEFO windows, reporting) lives in Postgres,
 not the client. `new Date()` is banned everywhere else via ESLint
 `no-restricted-syntax` so this stays the single seam; if that changes, a
 Temporal-polyfill or `dayjs` swap only touches this one module.
+
+## `src/shared/hooks/useMediaQuery` vs. Tailwind breakpoints
+
+Use Tailwind's `sm:`/`md:`/`lg:` classes for styling — that's CSS-first and free.
+Reach for `useMediaQuery`/`useIsDesktop` only when structure or behavior must
+differ per breakpoint (different components/markup), not just their appearance.

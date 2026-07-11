@@ -53,6 +53,19 @@ export function mapProductRow(row: ProductRow): Product {
   };
 }
 
+export function productByUuidQuery(productUuid: string): { sql: string; parameters: string[] } {
+  if (!productUuid) {
+    return {
+      sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE 0`,
+      parameters: [],
+    };
+  }
+  return {
+    sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE id = ?`,
+    parameters: [productUuid],
+  };
+}
+
 interface BatchWithStockRow {
   batch_uuid: string;
   batch_number: string;

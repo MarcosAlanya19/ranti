@@ -1,7 +1,7 @@
 import { useQuery } from '@powersync/react';
 import { useState } from 'react';
 import { useAuth } from '@/features/auth/hooks';
-import { getKardex, mapKardexRow } from '@/features/inventory/repository';
+import { getKardex, mapKardexRow, mapProductRow, productByUuidQuery } from '@/features/inventory/repository';
 import type { KardexEntry, Product } from '@/features/inventory/repository';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { Table } from '@/shared/components/Table';
@@ -54,9 +54,15 @@ export function KardexView() {
   const { data, isLoading } = useQuery(sql, parameters);
   const entries = productUuid ? withRunningTotal(data.map(mapKardexRow)) : [];
 
+  // Local state avoids picker-selection flicker; the reactive query survives reload.
+  const { sql: productSql, parameters: productParameters } = productByUuidQuery(productUuid);
+  const { data: productData } = useQuery(productSql, productParameters);
+  const resolvedProduct = productData.map(mapProductRow)[0] ?? null;
+  const displayProduct = selectedProduct ?? resolvedProduct;
+
   return (
     <div className="flex flex-col gap-4">
-      <ProductPicker selectedProduct={selectedProduct} onSelect={handleSelectProduct} />
+      <ProductPicker selectedProduct={displayProduct} onSelect={handleSelectProduct} />
 
       {!productUuid ? (
         <Text as="p" variant="body">

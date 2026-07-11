@@ -118,6 +118,7 @@ describe('KardexView', () => {
 
   it('restores the kardex from ?product= on reload, without needing a new selection', () => {
     mockUseQuery.mockImplementation((sql: string) => {
+      if (sql.includes('WHERE id = ?')) return { data: [PRODUCT_ROW], isLoading: false };
       if (sql.includes('FROM products')) return { data: [], isLoading: false };
       return { data: MOVEMENT_ROWS, isLoading: false };
     });
@@ -126,5 +127,7 @@ describe('KardexView', () => {
 
     expect(screen.queryByText('Selecciona un producto para ver su kardex.')).not.toBeInTheDocument();
     expect(screen.getByText('Entrada')).toBeInTheDocument();
+    expect(screen.getByText('Seleccionado:')).toBeInTheDocument();
+    expect(screen.getByText('Paracetamol')).toBeInTheDocument();
   });
 });

@@ -57,3 +57,24 @@ export async function fetchProfile(userUuid: string): Promise<Profile> {
 
   return parseProfile(data);
 }
+
+interface BranchRow {
+  id: string;
+  name: string;
+}
+
+export interface Branch {
+  uuid: string;
+  name: string;
+}
+
+export function getBranchByUuidQuery(branchUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT id, name FROM ${TABLES.BRANCHES} WHERE id = ?`,
+    parameters: [branchUuid],
+  };
+}
+
+export function mapBranchRow(row: BranchRow): Branch {
+  return { uuid: row.id, name: row.name };
+}

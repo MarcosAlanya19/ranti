@@ -4,6 +4,7 @@ import { InventoryPage } from '@/features/inventory/components';
 import { PosPage } from '@/features/sales/components';
 import { ROUTES } from '@/shared/constants';
 import { Toaster } from '@/shared/services/toast';
+import { AppLayout } from './AppLayout';
 import { HomePage } from './HomePage';
 import { SystemProvider } from './SystemProvider';
 
@@ -16,29 +17,16 @@ export function App() {
           <Routes>
             <Route path={ROUTES.LOGIN} element={<LoginPage />} />
             <Route
-              path={ROUTES.HOME}
               element={
                 <RequireAuth>
-                  <HomePage />
+                  <AppLayout />
                 </RequireAuth>
               }
-            />
-            <Route
-              path={ROUTES.SALES}
-              element={
-                <RequireAuth>
-                  <PosPage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              path={ROUTES.INVENTORY}
-              element={
-                <RequireAuth>
-                  <InventoryPage />
-                </RequireAuth>
-              }
-            />
+            >
+              <Route path={ROUTES.HOME} element={<HomePage />} />
+              <Route path={ROUTES.SALES} element={<PosPage />} />
+              <Route path={ROUTES.INVENTORY} element={<InventoryPage />} />
+            </Route>
             <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
           </Routes>
         </SystemProvider>
