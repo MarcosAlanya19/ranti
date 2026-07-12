@@ -1,6 +1,19 @@
 <!doctype html>
 <html lang="es-PE">
   <head>
+    <script>
+      // Applies the persisted theme before any stylesheet paints, so a
+      // returning dark-mode user doesn't see a flash of the light theme.
+      // Keep this key in sync with src/shared/hooks/useTheme/useTheme.ts.
+      (function () {
+        try {
+          var theme = localStorage.getItem('ranti:theme') === 'dark' ? 'dark' : 'light';
+          document.documentElement.dataset.theme = theme;
+        } catch {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

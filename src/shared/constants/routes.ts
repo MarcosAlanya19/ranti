@@ -5,4 +5,6 @@ export const ROUTES = {
   INVENTORY: '/inventory',
   ALERTS: '/alerts',
   DASHBOARD: '/dashboard',
+  PRODUCTS: '/products',
+  CATEGORIES: '/categories',
 } as const;

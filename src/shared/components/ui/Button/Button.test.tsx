@@ -29,7 +29,7 @@ describe('Button', () => {
     );
     const button = screen.getByRole('button', { name: 'Mostrar contraseña' });
     expect(button.className).toContain('bg-transparent');
-    expect(button.className).toContain('hover:bg-slate-100');
+    expect(button.className).toContain('hover:bg-surface-2');
     expect(button.className).toContain('p-2');
   });
 

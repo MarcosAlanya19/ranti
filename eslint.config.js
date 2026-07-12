@@ -42,7 +42,7 @@ const noNewDateExpression = {
 // Feature folders under src/features/. Used to build the cross-feature
 // isolation zones below (each feature may only be reached from outside
 // through one of its barrel (index.ts) files).
-const FEATURES = ['sales', 'inventory', 'alerts', 'auth', 'dashboard'];
+const FEATURES = ['sales', 'inventory', 'alerts', 'auth', 'dashboard', 'products', 'categories'];
 
 const crossFeatureZones = FEATURES.map((feature) => ({
   target: `./src/features/${feature}/**`,

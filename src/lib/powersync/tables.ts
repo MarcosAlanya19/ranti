@@ -8,4 +8,5 @@ export const TABLES = {
   SALES: 'sales',
   SALE_ITEMS: 'sale_items',
   EXPIRY_ALERTS: 'expiry_alerts',
+  CATEGORIES: 'categories',
 } as const;

@@ -25,12 +25,50 @@ const dateFormatter = new Intl.DateTimeFormat('es-PE', {
   dateStyle: 'medium',
 });
 
+const longDateFormatter = new Intl.DateTimeFormat('es-PE', {
+  timeZone: LIMA_TIME_ZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+const dayPartsFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: LIMA_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const hourFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: LIMA_TIME_ZONE,
+  hour: 'numeric',
+  hour12: false,
+});
+
 export function formatDateTime(iso: string): string {
   return normalizeSpaces(dateTimeFormatter.format(new Date(iso)));
 }
 
 export function formatDate(iso: string): string {
   return normalizeSpaces(dateFormatter.format(new Date(iso)));
+}
+
+export function formatTodayLong(): string {
+  return normalizeSpaces(longDateFormatter.format(new Date()));
+}
+
+// Lima has no DST (fixed UTC-5), so local midnight is always 05:00 UTC.
+export function startOfTodayIso(): string {
+  const day = dayPartsFormatter.format(new Date());
+  return `${day}T05:00:00.000Z`;
+}
+
+export function greetingPrefix(): string {
+  const hour = Number(hourFormatter.format(new Date()));
+  if (hour < 12) return 'Buen día';
+  if (hour < 19) return 'Buenas tardes';
+  return 'Buenas noches';
 }
 
 // ISO 8601 ('YYYY-MM-DDTHH:mm:ss.sssZ') strings compare correctly with plain

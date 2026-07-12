@@ -27,7 +27,10 @@ const SEARCH_RESULTS_LIMIT = 20;
 export function searchProductsQuery(term: string): { sql: string; parameters: string[] } {
   const trimmed = term.trim();
   if (trimmed.length < MIN_SEARCH_TERM_LENGTH) {
-    return { sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE 0`, parameters: [] };
+    return {
+      sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE 0`,
+      parameters: [],
+    };
   }
   const pattern = `%${trimmed}%`;
   return {
@@ -56,7 +59,10 @@ interface BatchStockRow {
 }
 
 // Aggregates the kardex per batch, FEFO order, zero stock excluded — never an UPDATE.
-export async function getAvailableBatches(productUuid: string, branchUuid: string): Promise<BatchStock[]> {
+export async function getAvailableBatches(
+  productUuid: string,
+  branchUuid: string,
+): Promise<BatchStock[]> {
   const rows = await getPowerSync().getAll<BatchStockRow>(
     `SELECT b.id AS batch_uuid, b.batch_number AS batch_number, b.expiry_date AS expiry_date,
             COALESCE(SUM(m.quantity), 0) AS stock
@@ -76,6 +82,24 @@ export async function getAvailableBatches(productUuid: string, branchUuid: strin
     expiryDate: row.expiry_date,
     stock: row.stock,
   }));
+}
+
+interface TodaySalesTotalRow {
+  total: number | null;
+}
+
+export function todaySalesTotalQuery(
+  branchUuid: string,
+  sinceIso: string,
+): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT SUM(total_amount) AS total FROM ${TABLES.SALES} WHERE branch_uuid = ? AND started_at >= ?`,
+    parameters: [branchUuid, sinceIso],
+  };
+}
+
+export function mapTodaySalesTotalRow(row: TodaySalesTotalRow): number {
+  return row.total ?? 0;
 }
 
 export interface CreateSaleInput {
@@ -107,7 +131,14 @@ export async function createSale(
     await tx.execute(
       `INSERT INTO ${TABLES.SALES} (id, branch_uuid, user_uuid, started_at, finished_at, total_amount)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [sale.uuid, sale.branchUuid, sale.userUuid, sale.startedAt, sale.finishedAt, sale.totalAmount],
+      [
+        sale.uuid,
+        sale.branchUuid,
+        sale.userUuid,
+        sale.startedAt,
+        sale.finishedAt,
+        sale.totalAmount,
+      ],
     );
 
     for (const item of items) {

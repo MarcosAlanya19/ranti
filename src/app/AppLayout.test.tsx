@@ -4,10 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROUTES } from '@/shared/constants';
+import type * as SharedHooks from '@/shared/hooks';
 import { AppLayout } from './AppLayout';
 
 const mockSignOut = vi.fn();
 const mockUsePendingAlertsCount = vi.fn();
+const mockUseIsDesktop = vi.fn(() => true);
 
 vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => ({
@@ -29,6 +31,11 @@ vi.mock('@powersync/react', () => ({
   }),
 }));
 
+vi.mock('@/shared/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof SharedHooks>();
+  return { ...actual, useIsDesktop: () => mockUseIsDesktop() };
+});
+
 function renderLayout(initialEntry: string = ROUTES.HOME) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -44,18 +51,33 @@ function renderLayout(initialEntry: string = ROUTES.HOME) {
   );
 }
 
+async function openUserMenu() {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: /Menú de usuario/ }));
+  return user;
+}
+
 describe('AppLayout', () => {
   beforeEach(() => {
     mockUsePendingAlertsCount.mockReturnValue(0);
+    mockUseIsDesktop.mockReturnValue(true);
+    localStorage.clear();
+    delete document.documentElement.dataset.theme;
   });
 
-  it('renders the nav links, user name, role badge and branch name', () => {
+  it('renders the sidebar nav links', () => {
     renderLayout();
 
     expect(screen.getByRole('link', { name: 'Inicio' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Punto de venta' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Inventario' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Alertas' })).toBeInTheDocument();
+  });
+
+  it('opens the user menu to reveal the name, role badge and branch name', async () => {
+    renderLayout();
+    await openUserMenu();
+
     expect(screen.getByText('Ana Torres')).toBeInTheDocument();
     expect(screen.getByText('Administrador')).toBeInTheDocument();
     expect(screen.getByText('Sucursal Centro')).toBeInTheDocument();
@@ -77,11 +99,11 @@ describe('AppLayout', () => {
     expect(within(alertsLink).getByText('3')).toBeInTheDocument();
   });
 
-  it('marks the current route\'s NavLink as active', () => {
+  it("marks the current route's NavLink as active", () => {
     renderLayout(ROUTES.INVENTORY);
 
-    expect(screen.getByRole('link', { name: 'Inventario' })).toHaveClass('text-primary-700');
-    expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveClass('text-primary-700');
+    expect(screen.getByRole('link', { name: 'Inventario' })).toHaveClass('text-primary');
+    expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveClass('text-primary');
   });
 
   it('renders the matched child route inside the outlet', () => {
@@ -91,11 +113,48 @@ describe('AppLayout', () => {
   });
 
   it('calls signOut when "Cerrar sesión" is clicked', async () => {
-    const user = userEvent.setup();
     renderLayout();
+    const user = await openUserMenu();
 
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
     expect(mockSignOut).toHaveBeenCalledOnce();
+  });
+
+  it('toggles the sidebar visibility from the header button', async () => {
+    const user = userEvent.setup();
+    renderLayout();
+
+    expect(screen.getByRole('link', { name: 'Inicio' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mostrar u ocultar módulos' }));
+    expect(screen.queryByRole('link', { name: 'Inicio' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mostrar u ocultar módulos' }));
+    expect(screen.getByRole('link', { name: 'Inicio' })).toBeInTheDocument();
+  });
+
+  it('toggles the theme and applies it to <html data-theme>', async () => {
+    renderLayout();
+    const user = await openUserMenu();
+
+    await user.click(screen.getByRole('button', { name: 'Modo oscuro' }));
+
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it("exposes the user's name and branch in the trigger's accessible name without opening the menu", () => {
+    renderLayout();
+
+    expect(
+      screen.getByRole('button', { name: 'Menú de usuario: Ana Torres · Sucursal Centro' }),
+    ).toBeInTheDocument();
+  });
+
+  it('does not show the sidebar by default on a mobile viewport', () => {
+    mockUseIsDesktop.mockReturnValue(false);
+    renderLayout();
+
+    expect(screen.queryByRole('link', { name: 'Inicio' })).not.toBeInTheDocument();
   });
 });

@@ -18,8 +18,12 @@ bucket_definitions:
       - SELECT uuid AS id, name, address
         FROM branches
         WHERE deleted_at IS NULL
-      - SELECT uuid AS id, code, name, description, unit_price
+      - SELECT uuid AS id, code, name, description, unit_price,
+               category_uuid, presentation, status
         FROM products
+        WHERE deleted_at IS NULL
+      - SELECT uuid AS id, name
+        FROM categories
         WHERE deleted_at IS NULL
 
   # Each user syncs only their own profile row

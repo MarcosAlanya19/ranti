@@ -22,7 +22,7 @@ export function SyncStatus() {
     return (
       <div className="flex items-center gap-2">
         <span className={`${DOT_CLASSES} animate-pulse bg-primary-600`} />
-        <Text as="span" variant="label" className="text-primary-700">
+        <Text as="span" variant="label" className="text-primary">
           Sincronizando…
         </Text>
       </div>

@@ -1,3 +1,4 @@
+export * from './Pagination';
 export * from './Select';
 export * from './Skeleton';
 export * from './SearchField';

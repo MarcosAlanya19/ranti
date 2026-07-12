@@ -15,7 +15,51 @@
   --color-primary-900: #134e4a;
   --color-primary-950: #042f2e;
 
+  /* Semantic tokens — components should read these, not the primitive scale
+     above. Each one is reassigned under [data-theme="dark"] below, so any
+     component built with bg-surface/text-text/etc. gets dark mode for free,
+     with no dark: variants needed anywhere. */
+  --color-primary: var(--color-primary-700);
+  --color-primary-hover: var(--color-primary-800);
+  --color-primary-tint: var(--color-primary-50);
+
+  --color-page: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f5f9;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* text-3 is #64748b, not the lighter #94a3b8 — that only clears ~2.56:1
+     against --color-surface, failing WCAG AA (4.5:1) for the small labels
+     it's used on (e.g. the header's current-section label). */
+  --color-text: #0f172a;
+  --color-text-2: #475569;
+  --color-text-3: #64748b;
+
   --color-success: #16a34a;
   --color-warning: #d97706;
   --color-danger: #dc2626;
+}
+
+/* Dark theme — toggled by setting data-theme="dark" on <html>. Overrides the
+   same custom properties registered above; no separate dark: utilities
+   needed since every semantic color utility resolves through these vars. */
+[data-theme='dark'] {
+  --color-primary: var(--color-primary-400);
+  --color-primary-hover: var(--color-primary-300);
+  --color-primary-tint: #0c2b28;
+
+  --color-page: #0b1220;
+  --color-surface: #131c2b;
+  --color-surface-2: #1c2636;
+  --color-border: #263349;
+  --color-border-strong: #334155;
+
+  --color-text: #f1f5f9;
+  --color-text-2: #94a3b8;
+  --color-text-3: #94a3b8;
+
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
 }

@@ -261,8 +261,81 @@ pulsing "Sincronizando…" state; otherwise → the green synced state, showing
 `lastSyncedAt` (a `Date`, converted via `.toISOString()` — not `new Date()` —
 through the existing `formatDateTime` from `shared/datetime`).
 
+## Catalog expansion (`supabase/migrations/003_catalog_expansion.sql`) — R1a
+
+Adds `categories` (a shared catalog table, same shape as `branches`/`products`)
+and three `products` columns: `category_uuid`, `presentation`, `status`.
+
+**The four-place offline rule**: a table/column doesn't exist for the app
+until it's in all of (1) the Postgres migration, (2) `sync_rules.yaml`, (3)
+the client schema (`src/lib/powersync/schema.ts`), (4) the connector's
+`TABLES` const (`src/lib/powersync/tables.ts`, re-exported by
+`shared/constants/tables.ts`) so `uploadData()`/`assertKnownTable` accept it.
+This migration touches all four: `categories` table + RLS mirroring
+`products_read`/`products_admin_write` and reusing 001's `touch_updated_at()`
+trigger; `global` bucket in `sync_rules.yaml` gains a `categories` select and
+the 3 new `products` columns; `schema.ts` gains a `categories` table and the 3
+new `products` columns; `tables.ts` gains `CATEGORIES`. No `uploadMapping.ts`
+code change was needed — `category_uuid`/`presentation`/`status` are plain
+TEXT, not the SQLite-integer-boolean case `BOOLEAN_COLUMNS` exists for (only
+`expiry_alerts.acknowledged` needs that coercion) — but tests were added
+confirming a `categories` PUT and a `products` PATCH with these columns pass
+through unchanged.
+
+`category_uuid` is nullable (not `not null`) because existing `products` rows
+predate categories and can't retroactively get one assigned automatically —
+forcing a value would need a synthetic "uncategorized" row, which isn't in
+scope for R1a (data foundation only, no feature UI). `status` defaults to
+`'active'` so every pre-existing row (and any insert that doesn't set it
+explicitly) stays sellable/visible with no backfill migration required.
+
 ## `src/shared/hooks/useMediaQuery` vs. Tailwind breakpoints
 
 Use Tailwind's `sm:`/`md:`/`lg:` classes for styling — that's CSS-first and free.
 Reach for `useMediaQuery`/`useIsDesktop` only when structure or behavior must
 differ per breakpoint (different components/markup), not just their appearance.
+
+## `features/categories` and `features/products` — R1b CRUD
+
+**Soft delete is a plain local `UPDATE ... SET deleted_at = ?`, uploaded as a PATCH
+— no connector.ts change.** `softDeleteCategory`/`softDeleteProduct` follow the
+exact same shape as `acknowledgeAlert` (`features/alerts/repository.ts`): a local
+`UPDATE`, turned into a Supabase PATCH by the existing `connector.ts`/`uploadMapping.ts`
+pipeline. `categories_admin_write`/`products_admin_write`'s RLS `for all` policy
+already permits a hard `DELETE` too, but the PROJECT_SPEC.md section 3 convention
+("soft delete with `deleted_at`") rules that out — a hard delete would also orphan
+any `products.category_uuid` / `batches.product_uuid` foreign keys pointing at the
+deleted row. This required one additive change to `src/lib/powersync/schema.ts`:
+`deleted_at: column.text` on the client `categories`/`products` tables, so a local
+write to that column is possible at all (it wasn't part of either table's local
+schema before, since `sync_rules.yaml` never downsyncs it — the "global" bucket
+already filters `WHERE deleted_at IS NULL`). No `sync_rules.yaml` change was
+needed: the column only needs to exist for outgoing writes, never for the
+download side.
+
+**Local list queries filter `deleted_at IS NULL` themselves, not just the sync
+bucket.** Before this phase, `deleted_at` was never written from the client, so
+`features/inventory/repository.ts`'s `activeProductsCountQuery` comment ("Sync
+Rules only sync products WHERE deleted_at IS NULL... no extra filter needed
+client-side") was accurate. Now that an admin can soft-delete a product locally,
+that row sits in local SQLite with `deleted_at` set until the next successful
+sync round-trip removes it from the bucket — so `categoriesQuery`,
+`productsPageQuery`, `productsCountQuery`, and `categoryOptionsQuery` all filter
+`deleted_at IS NULL` explicitly, and `activeProductsCountQuery` was updated to
+match (otherwise the HomePage "Productos activos" KPI could overcount a
+just-deleted product for one sync cycle).
+
+**`features/products/repository.ts`'s `categoryOptionsQuery` duplicates a
+categories SELECT** rather than importing `features/categories/hooks` — same
+reasoning as inventory's duplicated `searchProductsQuery` above: the ESLint
+cross-feature zone only exempts a feature's barrel (`index.ts`) files, and
+widening `categories`' hooks barrel for a two-column SELECT isn't worth the
+coupling.
+
+**Create/edit forms lift `useForm` to the page component, not `useEffect` in the
+form.** `CategoriesPage`/`ProductsPage` own the single `useForm` instance;
+clicking a row's "Editar" calls `form.reset(...)` imperatively inside the click
+handler, exactly like `PurchaseEntryForm`'s `selectProduct` calling `setValue(...)`
+on click. This keeps `CategoryForm`/`ProductForm` purely presentational and avoids
+a `useEffect` reacting to a changed prop, which the project's "useEffect only for
+external-system sync" rule would forbid for a user-triggered edit action.

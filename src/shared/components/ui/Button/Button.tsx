@@ -14,7 +14,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: 'bg-primary-600 text-white hover:bg-primary-700',
   secondary: 'bg-white text-primary-700 border border-primary-300 hover:bg-primary-50',
   danger: 'bg-danger text-white hover:brightness-110',
-  ghost: 'bg-transparent text-slate-600 hover:bg-slate-100',
+  ghost: 'bg-transparent text-text-2 hover:bg-surface-2',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

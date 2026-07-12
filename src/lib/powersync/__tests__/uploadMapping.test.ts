@@ -13,6 +13,10 @@ describe('assertKnownTable', () => {
     expect(assertKnownTable('sales')).toBe('sales');
   });
 
+  it('accepts the categories table added by the catalog expansion', () => {
+    expect(assertKnownTable('categories')).toBe('categories');
+  });
+
   it('throws for a table with no Supabase mapping', () => {
     expect(() => assertKnownTable('unknown_table')).toThrow(/unknown local table/);
   });
@@ -81,6 +85,35 @@ describe('buildUpdatePayload', () => {
 });
 
 describe('toUploadOperation', () => {
+  it('maps a PUT entry to a categories insert operation, unchanged', () => {
+    const operation = toUploadOperation({
+      id: 'category-1',
+      table: 'categories',
+      op: 'PUT',
+      opData: { name: 'Analgesicos' },
+    });
+    expect(operation).toEqual({
+      kind: 'insert',
+      table: 'categories',
+      payload: { uuid: 'category-1', name: 'Analgesicos' },
+    });
+  });
+
+  it('maps a PATCH entry with the catalog-expansion product columns unchanged (no coercion)', () => {
+    const operation = toUploadOperation({
+      id: 'product-1',
+      table: 'products',
+      op: 'PATCH',
+      opData: { category_uuid: 'category-1', status: 'inactive' },
+    });
+    expect(operation).toEqual({
+      kind: 'update',
+      table: 'products',
+      uuid: 'product-1',
+      payload: { category_uuid: 'category-1', status: 'inactive' },
+    });
+  });
+
   it('maps a PUT entry to an insert operation', () => {
     const operation = toUploadOperation({
       id: 'sale-1',

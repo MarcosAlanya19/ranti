@@ -10,11 +10,24 @@ const branches = new Table({
   address: column.text,
 });
 
+// deleted_at is client-write-only (never downsynced — the "global" bucket
+// filters WHERE deleted_at IS NULL): softDeleteProduct sets it locally so the
+// row's own repository queries can hide it before the next sync round-trip.
 const products = new Table({
   code: column.text,
   name: column.text,
   description: column.text,
   unit_price: column.real,
+  category_uuid: column.text,
+  presentation: column.text,
+  status: column.text,
+  deleted_at: column.text,
+});
+
+// Shared catalog, synced in the "global" bucket alongside branches/products.
+const categories = new Table({
+  name: column.text,
+  deleted_at: column.text,
 });
 
 const profiles = new Table({
@@ -90,6 +103,7 @@ export const AppSchema = new Schema({
   [TABLES.SALES]: sales,
   [TABLES.SALE_ITEMS]: saleItems,
   [TABLES.EXPIRY_ALERTS]: expiryAlerts,
+  [TABLES.CATEGORIES]: categories,
 });
 
 export type Database = (typeof AppSchema)['types'];

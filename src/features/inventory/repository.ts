@@ -53,6 +53,24 @@ export function mapProductRow(row: ProductRow): Product {
   };
 }
 
+interface ProductsCountRow {
+  product_count: number;
+}
+
+// A synced-down row is already deleted_at IS NULL, but a just-soft-deleted
+// local row (features/products/repository.ts's softDeleteProduct) still needs
+// filtering out here until the next sync round-trip removes it (see DESIGN_NOTES.md).
+export function activeProductsCountQuery(): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT COUNT(*) AS product_count FROM ${TABLES.PRODUCTS} WHERE deleted_at IS NULL`,
+    parameters: [],
+  };
+}
+
+export function mapProductsCountRow(row: ProductsCountRow): number {
+  return row.product_count;
+}
+
 export function productByUuidQuery(productUuid: string): { sql: string; parameters: string[] } {
   if (!productUuid) {
     return {
@@ -80,7 +98,10 @@ export interface BatchWithStock {
   stock: number;
 }
 
-export async function getBatchesWithStock(productUuid: string, branchUuid: string): Promise<BatchWithStock[]> {
+export async function getBatchesWithStock(
+  productUuid: string,
+  branchUuid: string,
+): Promise<BatchWithStock[]> {
   const rows = await getPowerSync().getAll<BatchWithStockRow>(
     `SELECT b.id AS batch_uuid, b.batch_number AS batch_number, b.expiry_date AS expiry_date,
             COALESCE(SUM(m.quantity), 0) AS stock
@@ -148,14 +169,24 @@ export interface CreatePurchaseEntryInput {
 }
 
 // batch === null is the existing-batch variant: movement only, no batch insert.
-export async function createPurchaseEntry({ batch, movement }: CreatePurchaseEntryInput): Promise<void> {
+export async function createPurchaseEntry({
+  batch,
+  movement,
+}: CreatePurchaseEntryInput): Promise<void> {
   const db = getPowerSync();
   await db.writeTransaction(async (tx) => {
     if (batch) {
       await tx.execute(
         `INSERT INTO ${TABLES.BATCHES} (id, product_uuid, branch_uuid, batch_number, expiry_date, unit_cost)
          VALUES (?, ?, ?, ?, ?, ?)`,
-        [batch.uuid, batch.productUuid, batch.branchUuid, batch.batchNumber, batch.expiryDate, batch.unitCost],
+        [
+          batch.uuid,
+          batch.productUuid,
+          batch.branchUuid,
+          batch.batchNumber,
+          batch.expiryDate,
+          batch.unitCost,
+        ],
       );
     }
     await tx.execute(
@@ -237,10 +268,12 @@ export interface KardexEntry {
   createdAt: string;
 }
 
-export function getKardex(productUuid: string, branchUuid: string): { sql: string; parameters: string[] } {
+export function getKardex(
+  productUuid: string,
+  branchUuid: string,
+): { sql: string; parameters: string[] } {
   return {
-    sql:
-      `SELECT m.id AS id, m.batch_uuid AS batch_uuid, b.batch_number AS batch_number,
+    sql: `SELECT m.id AS id, m.batch_uuid AS batch_uuid, b.batch_number AS batch_number,
               m.movement_type AS movement_type, m.quantity AS quantity,
               m.reference_uuid AS reference_uuid, m.created_at AS created_at
        FROM ${TABLES.INVENTORY_MOVEMENTS} m
