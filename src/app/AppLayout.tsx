@@ -23,6 +23,7 @@ import {
   StackIcon,
   TagIcon,
 } from './icons';
+import { StoragePersistenceWarning } from './StoragePersistenceWarning';
 import { SyncStatus } from './SyncStatus';
 
 const BELL_PREVIEW_SEVERITY_CLASSES: Record<AlertSeverity, string> = {
@@ -319,6 +320,7 @@ export function AppLayout() {
               )}
             </div>
 
+            <StoragePersistenceWarning />
             <SyncStatus />
 
             {branchName && (
