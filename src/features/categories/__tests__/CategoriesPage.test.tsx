@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { CategoriesPage } from '../components/CategoriesPage';
@@ -10,7 +10,12 @@ vi.mock('@/features/categories/hooks', () => ({
   useCategories: () => mockUseCategories(),
 }));
 
-const CATEGORY = { uuid: 'c1', name: 'Analgésicos' };
+const CATEGORY = {
+  uuid: 'c1',
+  name: 'Analgésicos',
+  description: 'Medicamentos para el dolor',
+  productCount: 3,
+};
 
 function baseHook(overrides: Record<string, unknown> = {}) {
   return {
@@ -27,16 +32,24 @@ function baseHook(overrides: Record<string, unknown> = {}) {
 }
 
 describe('CategoriesPage', () => {
-  it('shows the Spanish empty message when there are no categories', () => {
+  it('shows the header description and an empty state when there are no categories', () => {
     mockUseCategories.mockReturnValue(baseHook());
     render(<CategoriesPage />);
-    expect(screen.getByText('Todavía no se registraron categorías.')).toBeInTheDocument();
+    expect(screen.getByText('Organizá el catálogo de productos')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Aún no hay categorías' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Creá tu primera categoría para organizar el catálogo.'),
+    ).toBeInTheDocument();
   });
 
-  it('renders a row per category', () => {
+  it('renders a row per category with its description and product count', () => {
     mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY] }));
     render(<CategoriesPage />);
-    expect(screen.getByText('Analgésicos')).toBeInTheDocument();
+
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Analgésicos')).toBeInTheDocument();
+    expect(within(table).getByText('Medicamentos para el dolor')).toBeInTheDocument();
+    expect(within(table).getByText('3')).toBeInTheDocument();
   });
 
   it('shows a Skeleton while loading', () => {
@@ -45,39 +58,53 @@ describe('CategoriesPage', () => {
     expect(screen.getByRole('status', { name: 'Cargando' })).toBeInTheDocument();
   });
 
-  it('requires a non-empty name before submitting', async () => {
+  it('opens the create modal with an empty form when "Nueva categoría" is clicked', async () => {
     mockUseCategories.mockReturnValue(baseHook());
     const user = userEvent.setup();
     render(<CategoriesPage />);
 
+    await user.click(screen.getAllByRole('button', { name: 'Nueva categoría' })[0]);
+
+    expect(screen.getByRole('dialog', { name: 'Nueva categoría' })).toBeInTheDocument();
+  });
+
+  it('opens the edit modal pre-filled when a row\'s "Editar" is clicked', async () => {
+    mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY] }));
+    const user = userEvent.setup();
+    render(<CategoriesPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Editar Analgésicos' }));
+
+    expect(screen.getByRole('dialog', { name: 'Editar categoría' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Analgésicos')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Medicamentos para el dolor')).toBeInTheDocument();
+  });
+
+  it('requires a non-empty name before the create button is enabled', async () => {
+    mockUseCategories.mockReturnValue(baseHook());
+    const user = userEvent.setup();
+    render(<CategoriesPage />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Nueva categoría' })[0]);
     await user.click(screen.getByLabelText('Nombre'));
     await user.tab();
 
     expect(await screen.findByText('El nombre es obligatorio')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Nueva categoría' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Crear categoría' })).toBeDisabled();
   });
 
-  it('calls createCategory with the typed name on submit', async () => {
+  it('calls createCategory with the typed values on submit', async () => {
     const createCategory = vi.fn().mockResolvedValue(undefined);
     mockUseCategories.mockReturnValue(baseHook({ createCategory }));
     const user = userEvent.setup();
     render(<CategoriesPage />);
 
+    await user.click(screen.getAllByRole('button', { name: 'Nueva categoría' })[0]);
     await user.type(screen.getByLabelText('Nombre'), 'Vitaminas');
-    await user.click(screen.getByRole('button', { name: 'Nueva categoría' }));
+    await user.type(screen.getByLabelText('Descripción'), 'Suplementos');
+    await user.click(screen.getByRole('button', { name: 'Crear categoría' }));
 
-    expect(createCategory).toHaveBeenCalledWith({ name: 'Vitaminas' });
-  });
-
-  it('switches to edit mode when "Editar" is clicked, prefilling the name', async () => {
-    mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY] }));
-    const user = userEvent.setup();
-    render(<CategoriesPage />);
-
-    await user.click(screen.getByRole('button', { name: 'Editar' }));
-
-    expect(screen.getByLabelText('Nombre')).toHaveValue('Analgésicos');
-    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeInTheDocument();
+    expect(createCategory).toHaveBeenCalledWith({ name: 'Vitaminas', description: 'Suplementos' });
   });
 
   it('calls updateCategory with the category uuid on edit submit', async () => {
@@ -86,22 +113,40 @@ describe('CategoriesPage', () => {
     const user = userEvent.setup();
     render(<CategoriesPage />);
 
-    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    await user.click(screen.getByRole('button', { name: 'Editar Analgésicos' }));
     await user.clear(screen.getByLabelText('Nombre'));
     await user.type(screen.getByLabelText('Nombre'), 'Analgésicos y antiinflamatorios');
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
-    expect(updateCategory).toHaveBeenCalledWith('c1', { name: 'Analgésicos y antiinflamatorios' });
+    expect(updateCategory).toHaveBeenCalledWith('c1', {
+      name: 'Analgésicos y antiinflamatorios',
+      description: 'Medicamentos para el dolor',
+    });
   });
 
-  it('calls deleteCategory when "Eliminar" is clicked', async () => {
+  it('opens a confirm dialog and calls deleteCategory when confirmed', async () => {
     const deleteCategory = vi.fn().mockResolvedValue(undefined);
     mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY], deleteCategory }));
     const user = userEvent.setup();
     render(<CategoriesPage />);
 
-    await user.click(screen.getByRole('button', { name: 'Eliminar' }));
+    await user.click(screen.getByRole('button', { name: 'Eliminar Analgésicos' }));
+    expect(screen.getByText(/¿Eliminar la categoría «Analgésicos»\?/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
 
     expect(deleteCategory).toHaveBeenCalledWith('c1');
+  });
+
+  it('does not call deleteCategory when the confirm dialog is cancelled', async () => {
+    const deleteCategory = vi.fn().mockResolvedValue(undefined);
+    mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY], deleteCategory }));
+    const user = userEvent.setup();
+    render(<CategoriesPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Analgésicos' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(deleteCategory).not.toHaveBeenCalled();
   });
 });

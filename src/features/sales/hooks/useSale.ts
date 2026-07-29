@@ -160,10 +160,20 @@ export function useSale() {
     startSale();
   }, [startSale]);
 
+  // Closing the sale modal without confirming discards the in-progress sale —
+  // nothing was written to the DB yet, this only resets local UI state.
+  const discardSale = useCallback(() => {
+    setStatus(SALE_STATUS.Idle);
+    setCart([]);
+    setStartedAt(null);
+    setTicket(null);
+  }, []);
+
   return {
     status,
     cart,
     total: cartTotal(cart),
+    startedAt,
     ticket,
     startSale,
     addProduct,
@@ -171,5 +181,6 @@ export function useSale() {
     setQuantity,
     confirmSale,
     startNewSale,
+    discardSale,
   };
 }

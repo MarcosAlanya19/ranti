@@ -44,10 +44,13 @@ export function pendingAlertsQuery(branchUuid: string): { sql: string; parameter
   };
 }
 
-export function allAlertsQuery(branchUuid: string): { sql: string; parameters: string[] } {
+export function recentPendingAlertsQuery(
+  branchUuid: string,
+  limit: number,
+): { sql: string; parameters: (string | number)[] } {
   return {
-    sql: `${ALERT_SELECT} WHERE a.branch_uuid = ? ORDER BY a.days_remaining ASC`,
-    parameters: [branchUuid],
+    sql: `${ALERT_SELECT} WHERE a.branch_uuid = ? AND a.acknowledged = 0 ORDER BY a.days_remaining ASC LIMIT ?`,
+    parameters: [branchUuid, limit],
   };
 }
 

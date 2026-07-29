@@ -1,4 +1,4 @@
-export * from './useAlerts';
 export * from './usePendingAlertsCount';
-export { ALERTS_FILTER } from '../constants';
-export type { AlertsFilter } from '../constants';
+export * from './usePendingAlertsPreview';
+export { acknowledgeAlert } from '../repository';
+export type { Alert } from '../repository';

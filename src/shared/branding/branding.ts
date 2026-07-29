@@ -5,6 +5,6 @@ export const BRANDING = {
   name: 'Ranti',
   shortName: 'Ranti',
   description: 'Gestión de inventario y ventas para tu negocio',
-  themeColor: '#0f766e',
-  backgroundColor: '#ffffff',
+  themeColor: '#1a1a1a',
+  backgroundColor: '#fafafa',
 } as const;

@@ -172,8 +172,9 @@ Temporal-polyfill or `dayjs` swap only touches this one module.
 
 `alertSeverity(daysRemaining)` returns only the enum (`ALERT_SEVERITY.Danger/Warning/
 Success/None`) — no colors, no CSS. Mapping severity to semantic token classes
-(`bg-danger/10 text-danger`, etc.) lives in `components/AlertsInbox/AlertsInbox.tsx`,
-mirroring `features/inventory/components/KardexView/KardexView.tsx`'s
+(`bg-danger/10 text-danger`, etc.) lives in the component layer that consumes it —
+`features/inventory/components/StockView/StockView.tsx` and `app/AppLayout.tsx`'s bell
+dropdown — mirroring `features/inventory/components/KardexView/KardexView.tsx`'s
 `MOVEMENT_BADGE_CLASSES` pattern. Thresholds: ≤30 days Danger, ≤60 Warning, ≤90
 Success, >90 None; a negative `daysRemaining` (already expired) also lands in
 Danger since it's `<= 30`.
@@ -339,3 +340,185 @@ handler, exactly like `PurchaseEntryForm`'s `selectProduct` calling `setValue(..
 on click. This keeps `CategoryForm`/`ProductForm` purely presentational and avoids
 a `useEffect` reacting to a changed prop, which the project's "useEffect only for
 external-system sync" rule would forbid for a user-triggered edit action.
+
+## Point of sale redesign — R3
+
+**`src/shared/components/Modal`** is a generic dialog (backdrop + animated panel,
+Escape/backdrop-click to close, focus-on-open). Focus-on-open is a *callback ref*
+(`node?.focus()`), not a `useEffect`: the panel is a fresh DOM node every time
+`open` flips true (the component returns `null` while closed), so the ref fires
+exactly once per open without needing to track "did I already focus this" state.
+Escape *is* a `useEffect` — a keyboard listener outside the backdrop's own
+click-catcher, cleanup-only, mirroring `AppLayout.tsx`'s existing Escape handler
+for its dropdowns/overlay sidebar.
+
+**The OE.3 live timer (`NewSaleModal`'s `ElapsedTimer`) is the only other new
+effect in `features/sales`.** `PosPage.openNewSale` calls `sale.startSale()`
+(sets `startedAt`) synchronously in the same click handler that opens the modal —
+event-driven, not an effect — matching the approved prototype where the clock
+visibly starts the instant "Nueva venta" is clicked. `ElapsedTimer` only re-renders
+a formatted `elapsedSeconds(startedAt, now)` every second via `setInterval`; it
+never touches `startedAt`/`finishedAt` themselves, so OE.3's actual timestamps are
+unaffected by the ticking — the interval is purely a display concern.
+
+**Closing the modal without confirming calls `useSale`'s new `discardSale()`**,
+which resets `status`/`cart`/`startedAt`/`ticket` to their idle values. Nothing
+was written to SQLite yet at that point (`createSale` is the only write, and it's
+a single `writeTransaction` — see the existing `features/sales/repository.ts`
+note below), so this is a pure in-memory reset, not a rollback.
+
+**`features/sales/repository.ts` gained two read paths for R3**:
+- `posProductListQuery` duplicates an active-product-with-branch-stock SELECT
+  rather than importing from `features/products` — same reasoning as the
+  pre-existing `inventory`/`products` duplicated-SELECT precedents above: the
+  ESLint cross-feature zone only exempts a feature's own barrel, and widening
+  `products`' barrel for one branch-scoped stock subquery isn't worth the
+  coupling. Its `'active'` literal mirrors `products/domain`'s
+  `PRODUCT_STATUS.Active` without importing another feature's domain.
+- `salesPageQuery` computes each row's item count as a correlated subquery
+  (`SELECT COUNT(*) FROM sale_items WHERE sale_uuid = s.id`) instead of a
+  `GROUP BY`, so it composes cleanly with `LIMIT`/`OFFSET` pagination — a
+  `GROUP BY` would need the count folded into the same aggregation as every
+  other selected column. Branch name is a `LEFT JOIN` used only for the
+  admin-only "Sede" column; every other reader (sellers) ignores it.
+
+**`SaleTicket` lost its own page/card wrapper.** It used to render as a
+full-page replacement for `PosPage` once a sale completed; now it renders
+*inside* `NewSaleModal`'s panel (which already supplies the card chrome), so
+its own outer `flex items-center justify-center` / `rounded-lg shadow` wrapper
+would have double-nested the styling. It also now computes its duration via
+the new shared `elapsedSeconds` helper instead of an inline `Date.parse` diff.
+
+**`shared/datetime` gained `elapsedSeconds`/`formatMmSs`**, shared by the live
+timer, `SaleTicket`'s duration line, and the sales-history "Duración" column —
+one seam for "how long did this sale take" instead of three copies of the same
+`Math.round((Date.parse(b) - Date.parse(a)) / 1000)` arithmetic.
+
+**`shared/components/ui/Button` gained `shape` (`'default' | 'pill'`) and a
+`tint` variant**, used for the category-filter chips in `NewSaleModal`. This
+was a deliberate fix, not a style preference: Tailwind emits utility classes
+alphabetically, so `.rounded-md` (the `Button` base) ends up *after*
+`.rounded-full` in the compiled stylesheet and would silently win if a chip
+tried to override the shape via a plain `className="rounded-full"` prop —
+confirmed by inspecting `dist/assets/*.css` after a build. Encoding the shape
+as a single lookup (`SHAPE_CLASSES[shape]`) instead of two competing utilities
+on one element sidesteps the ordering problem entirely, and keeps the chips on
+the shared `Button` primitive rather than a raw `<button>`.
+
+## Stock overview — R4
+
+**`features/inventory/repository.ts`'s `stockOverviewQuery` reuses `getAllStockByBatch`'s
+shape but isn't a thin wrapper around it** — two differences matter enough to keep it
+a separate query instead of a parameter on the existing function: it orders by
+`expiry_date ASC` (soonest-expiring first, the FEFO-relevant order for a semáforo
+screen) rather than product name, and it filters `p.deleted_at IS NULL`, which
+`getAllStockByBatch` never gained (that function predates the products soft-delete
+feature added in R1b — see the R1b note above; `getAllStockByBatch` still has this gap,
+untouched here since fixing PhysicalCountView's read path is out of this phase's scope).
+
+**Severity reuse crosses the `alerts`/`inventory` feature boundary on purpose.**
+`eslint.config.js`'s `crossFeatureZones` exempts `**/index.ts` from every "from" folder,
+not just each feature's top-level barrel — confirmed empirically (a probe import of
+`@/features/alerts/domain/severity` is rejected, `@/features/alerts/domain` is not).
+So `useStockOverview` imports `alertSeverity`/`ALERT_SEVERITY` straight from
+`@/features/alerts/domain`, the same barrel `AppLayout.tsx` already imports from,
+instead of duplicating the ≤30/≤60/≤90 thresholds as a local `expirySeverity` — one
+threshold source keeps the Stock semáforo and the alerts bell provably consistent,
+which is the whole point of the feature per the user's request.
+
+**`shared/datetime` gained `daysUntil(expiryDateIso, todayIso)`** — generic day-count
+arithmetic, not alert-specific, so it lives beside `compareIsoDates`/`elapsedSeconds`
+rather than in `features/inventory/domain`. Both arguments are truncated to their
+`'YYYY-MM-DD'` part before diffing so a time-of-day component never skews the whole-day
+count; callers must pass `startOfTodayIso()` (the Lima calendar day), not `nowIso()`
+(the raw UTC instant), as `todayIso` — mirrors why `partOfDay`/`formatDate` are
+Lima-explicit elsewhere in this module.
+
+## Stock + Alerts fusion — AlertsInbox removed
+
+**The approved prototype folds the expiry-alert acknowledge workflow into Stock
+instead of a separate `/alerts` page.** `features/alerts/components/AlertsInbox`
+(and its `useAlerts`/`ALERTS_FILTER`/`allAlertsQuery`, which existed only to serve
+that page) were deleted; `features/alerts/repository.ts`'s `acknowledgeAlert`,
+`pendingAlertsQuery`, `recentPendingAlertsQuery`, and `pendingAlertsCountQuery` stay
+— the bell dropdown (`AppLayout.tsx`) still needs them, and `acknowledgeAlert` is now
+re-exported through `features/alerts/hooks`'s barrel so `StockView` can call it
+without reaching into another feature's internals (`eslint.config.js`'s
+`crossFeatureZones` only exempts `index.ts`). `stockOverviewQuery` gained a `LEFT
+JOIN expiry_alerts` (1:1 per batch via the unique index from
+`002_expiry_alerts_generation.sql`) so each row carries its alert's `id`/
+`acknowledged`; the old severity-bucket **Estado** `Select` (`STOCK_STATUS_FILTER`)
+was replaced by a **Por vencer / Todos** segmented toggle (`STOCK_ALERT_FILTER`)
+that filters on "has an `expiry_alerts` row" rather than a client-recomputed day
+threshold, since the server-side job is the source of truth for which batches are in
+the ≤90-day window. `ROUTES.ALERTS` stays only as a redirect target (`App.tsx`
+sends `/alerts` → `/stock`) so old bookmarks don't 404; the sidebar's "Alertas" nav
+item and its per-item pending-count badge are gone — the bell is now the only place
+the pending count surfaces.
+
+## Productos/Dashboard fidelity pass — R5
+
+**`features/products`'s create/edit form moved into the shared `Modal`.** `ProductsPage`
+still owns the single `useForm` instance (same rationale as the R1b note above); only the
+render target changed from always-inline to `Modal`'s `children`, opened by "Nuevo producto"
+or a row's "Editar" via `setIsModalOpen(true)` in the same click handler that calls
+`form.reset(...)` — still no `useEffect`. `ProductForm` dropped its `Estado` field (new
+products default to `PRODUCT_STATUS.Active`; an existing row's status is only ever changed
+by the table's Desactivar/Activar action) and its `Descripción` field, matching the approved
+prototype's field list (Nombre, Código, Categoría, Presentación, Precio de venta) — `code` is
+kept even though the prototype's own demo omits it, because `products.code` is `unique not
+null` in `001_initial_schema.sql`. The table's `Eliminar` (soft-delete) action was dropped
+from the UI to match the prototype's two row actions (Editar, Desactivar/Activar);
+`softDeleteProduct`/`deleteProduct` stay in `repository.ts`/`useProducts`, just unused by
+`ProductsPage` for now.
+
+**`features/products/repository.ts`'s `productStockByBranchQuery`** is another duplicated-SELECT
+(same reasoning as `categoryOptionsQuery` above): it mirrors `inventory/repository.ts`'s
+batch-stock aggregation pattern but groups by `product_uuid` instead of `batch_uuid`, since the
+Productos table's new Stock column is one number per product for the seller's branch, not
+per-lot. `useProducts` merges it into the paginated product rows with a `Map` inside a
+`useMemo`, keyed off `product_uuid`.
+
+**`current_stock` gained `unit_cost`/`value` (`supabase/migrations/005_current_stock_value.sql`)**
+so the Dashboard's Stock actual view can show a "Valorizado" (S/) column/chart. `create or
+replace view` preserves every column from `001_initial_schema.sql` — additive, not a redefinition
+of the "stock is derived, never stored" decision (PROJECT_SPEC.md section 2): `value` is
+`stock * unit_cost`, computed in the same `group by`, not stored anywhere.
+
+**`dashboard/domain/aggregation.ts`'s `aggregateStockByProduct` was replaced** (not kept
+alongside) by `aggregateStockValueByProduct` (per-batch rows → per-(branch,product) rows with
+`lotes`/`stock`/`valorizado`) and `aggregateValorizadoByBranch` (per-branch chart totals) — the
+old per-product-only stock bar chart isn't part of the approved prototype's Stock actual view,
+and nothing else imported the old helper. Both new helpers use `shared/money`'s `addMoney` for
+the `valorizado` sums (never plain `+=`), matching the centralized-PEN-arithmetic rule above.
+The "Vencidos por semana"/"Tiempo de venta" aggregations, charts, and CSV exports are untouched.
+
+## Auditoría history rework (`supabase/migrations/004_inventory_audits.sql`) — R6
+
+**Auditoría became a HISTORY of physical-count snapshots**, matching the approved prototype,
+instead of the old live-count-only view that auto-registered `adjustment` movements on save.
+New append-only `inventory_audits` table (client-generated `uuid` PK, branch-partitioned RLS
+mirroring `sales_read`/`sales_insert`, no update/delete policies) touches all four offline
+places: the migration, both sync-rules YAMLs (`sync_rules.yaml` and
+`powersync/sync-config.yaml`, kept identical), `lib/powersync/schema.ts`, and
+`lib/powersync/tables.ts` — see the four-place rule note under R1a.
+
+**`domain/auditSnapshot.ts`'s `buildAuditSnapshot`** reuses `calculateStockAccuracy` (OE.1)
+instead of reimplementing it: the same `lineAccuracyPercent`/`quantityPrecisionPercent` pair is
+now persisted per snapshot (`lineAccuracy`/`quantityAccuracy`), turning the live indicator into a
+longitudinal one. `uuid`/`createdAt` are threaded in as params (not generated inside, unlike
+`buildMovement`/`buildBatch`) so the pure function stays fully deterministic for tests.
+
+**`usePhysicalCount`'s save action no longer calls `createCountAdjustments`.** Corrections are
+made in Ajustes per the prototype; the hook only builds a snapshot and calls the new
+`repository.createAudit`, wrapped in `useAsyncAction` (replacing the old manual
+`PHYSICAL_COUNT_STATUS.Saving` branch, now removed from `constants.ts`). `PhysicalCountView`
+dropped its "confirm irreversible ajustes" step accordingly — saving a snapshot isn't a kardex
+mutation anymore.
+
+**`AuditPage` now follows the `ProductsPage` list+modal pattern** (not the thin
+Page/View-wrapper pattern used by `EntriesPage`/`AdjustmentsPage`/`KardexPage`): it owns the
+`Modal` open state directly and renders the adapted `PhysicalCountView` (now taking an `onSaved`
+callback) as the modal's content, closing on a successful save. The list reads via the new
+`useAudits` reactive query (`repository.auditsQuery`, ordered `created_at DESC`); each row has a
+"Resolver en Ajustes" `NavLink` to `ROUTES.ADJUSTMENTS`.

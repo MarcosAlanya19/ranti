@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AUTH_STATUS } from '../constants';
 import type { AuthStatus } from '../constants';
 import { AuthContext } from '../context/AuthContext';
@@ -9,12 +9,57 @@ import * as repository from '../repository';
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>(AUTH_STATUS.Loading);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const userUuidRef = useRef<string | null>(null);
+
+  // Local-first: the local PowerSync row (already synced) is authoritative
+  // for unblocking the UI offline. Network is a best-effort refresh unless
+  // there is no local row yet (first-ever login), in which case it's required.
+  const loadProfileForUser = useCallback(async (userUuid: string, isCancelled: () => boolean) => {
+    userUuidRef.current = userUuid;
+
+    let localProfile: Profile | null = null;
+    try {
+      localProfile = await repository.fetchLocalProfile(userUuid);
+    } catch {
+      localProfile = null;
+    }
+    if (isCancelled()) return;
+
+    if (localProfile) {
+      setProfile(localProfile);
+      setStatus(AUTH_STATUS.Authenticated);
+
+      try {
+        const remoteProfile = await repository.fetchProfile(userUuid);
+        if (!isCancelled()) setProfile(remoteProfile);
+      } catch {
+        // Offline or network failure — keep the local profile, never regress the status.
+      }
+      return;
+    }
+
+    try {
+      const remoteProfile = await repository.fetchProfile(userUuid);
+      if (isCancelled()) return;
+      setProfile(remoteProfile);
+      setStatus(AUTH_STATUS.Authenticated);
+    } catch {
+      if (!isCancelled()) setStatus(AUTH_STATUS.ProfileUnavailable);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
+    const isCancelled = () => cancelled;
 
     async function loadInitialSession() {
-      const session = await repository.getSession();
+      let session;
+      try {
+        session = await repository.getSession();
+      } catch {
+        if (!cancelled) setStatus(AUTH_STATUS.Unauthenticated);
+        return;
+      }
       if (cancelled) return;
 
       if (!session) {
@@ -22,23 +67,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const loadedProfile = await repository.fetchProfile(session.user.id);
-      if (cancelled) return;
-
-      setProfile(loadedProfile);
-      setStatus(AUTH_STATUS.Authenticated);
+      try {
+        await loadProfileForUser(session.user.id, isCancelled);
+      } catch {
+        if (!cancelled) setStatus(AUTH_STATUS.ProfileUnavailable);
+      }
     }
 
     void loadInitialSession();
 
     const subscription = repository.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session) {
-        void repository.fetchProfile(session.user.id).then((loadedProfile) => {
-          if (cancelled) return;
-          setProfile(loadedProfile);
-          setStatus(AUTH_STATUS.Authenticated);
+        loadProfileForUser(session.user.id, isCancelled).catch(() => {
+          if (!cancelled) setStatus(AUTH_STATUS.ProfileUnavailable);
         });
       } else if (event === 'SIGNED_OUT') {
+        userUuidRef.current = null;
         setProfile(null);
         setStatus(AUTH_STATUS.Unauthenticated);
       }
@@ -48,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [loadProfileForUser]);
 
   async function signIn(email: string, password: string) {
     await repository.signInWithPassword(email, password);
@@ -58,8 +102,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await repository.signOut();
   }
 
+  async function refreshProfile() {
+    if (!profile) return;
+    const refreshed = await repository.fetchLocalProfile(profile.uuid);
+    setProfile(refreshed);
+  }
+
+  async function retryProfileLoad() {
+    const userUuid = userUuidRef.current;
+    if (!userUuid) return;
+    setStatus(AUTH_STATUS.Loading);
+    try {
+      await loadProfileForUser(userUuid, () => false);
+    } catch {
+      setStatus(AUTH_STATUS.ProfileUnavailable);
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ status, profile, signIn, signOut }}>
+    <AuthContext.Provider
+      value={{ status, profile, signIn, signOut, refreshProfile, retryProfileLoad }}
+    >
       {children}
     </AuthContext.Provider>
   );

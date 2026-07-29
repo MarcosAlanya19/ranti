@@ -9,18 +9,28 @@ import { AppLayout } from './AppLayout';
 
 const mockSignOut = vi.fn();
 const mockUsePendingAlertsCount = vi.fn();
+const mockUsePendingAlertsPreview = vi.fn();
 const mockUseIsDesktop = vi.fn(() => true);
+const mockUseAuth = vi.fn();
+const mockUseRoleLabel = vi.fn();
 
 vi.mock('@/features/auth/hooks', () => ({
-  useAuth: () => ({
-    profile: { uuid: 'u1', branchUuid: 'b1', role: 'admin', fullName: 'Ana Torres' },
-    signOut: mockSignOut,
-  }),
+  useAuth: () => mockUseAuth(),
   useBranchName: () => 'Sucursal Centro',
+  useRoleLabel: () => mockUseRoleLabel(),
 }));
+
+function mockProfile(role: 'admin' | 'seller') {
+  mockUseAuth.mockReturnValue({
+    profile: { uuid: 'u1', branchUuid: 'b1', role, fullName: 'Ana Torres' },
+    signOut: mockSignOut,
+  });
+  mockUseRoleLabel.mockReturnValue(role === 'admin' ? 'Administrador' : 'Vendedor');
+}
 
 vi.mock('@/features/alerts/hooks', () => ({
   usePendingAlertsCount: () => mockUsePendingAlertsCount() as number,
+  usePendingAlertsPreview: () => mockUsePendingAlertsPreview(),
 }));
 
 vi.mock('@powersync/react', () => ({
@@ -36,15 +46,29 @@ vi.mock('@/shared/hooks', async (importOriginal) => {
   return { ...actual, useIsDesktop: () => mockUseIsDesktop() };
 });
 
-function renderLayout(initialEntry: string = ROUTES.HOME) {
+// Sidebar labels live in AppLayout's NAV_GROUPS; mirrored here so a wording
+// change touches one place in this file instead of every assertion.
+const NAV = {
+  sales: 'Punto de venta',
+  products: 'Productos',
+  categories: 'Categorías',
+  stock: 'Stock',
+  entries: 'Entradas',
+  adjustments: 'Ajustes',
+  audit: 'Auditoría',
+  kardex: 'Kardex',
+  dashboard: 'Dashboard',
+} as const;
+
+function renderLayout(initialEntry: string = ROUTES.SALES) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route element={<AppLayout />}>
-          <Route path={ROUTES.HOME} element={<div>Home content</div>} />
           <Route path={ROUTES.SALES} element={<div>Sales content</div>} />
-          <Route path={ROUTES.INVENTORY} element={<div>Inventory content</div>} />
-          <Route path={ROUTES.ALERTS} element={<div>Alerts content</div>} />
+          <Route path={ROUTES.ENTRIES} element={<div>Entries content</div>} />
+          <Route path={ROUTES.STOCK} element={<div>Stock content</div>} />
+          <Route path={ROUTES.PROFILE} element={<div>Profile content</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -57,59 +81,73 @@ async function openUserMenu() {
   return user;
 }
 
+function toggleSidebar() {
+  return userEvent.setup().click(screen.getByRole('button', { name: 'Mostrar u ocultar módulos' }));
+}
+
 describe('AppLayout', () => {
   beforeEach(() => {
     mockUsePendingAlertsCount.mockReturnValue(0);
+    mockUsePendingAlertsPreview.mockReturnValue([]);
     mockUseIsDesktop.mockReturnValue(true);
+    mockProfile('admin');
     localStorage.clear();
     delete document.documentElement.dataset.theme;
   });
 
-  it('renders the sidebar nav links', () => {
+  it('shows the sidebar nav links (open by default on desktop)', () => {
     renderLayout();
 
-    expect(screen.getByRole('link', { name: 'Inicio' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Punto de venta' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Inventario' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Alertas' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.entries })).toBeInTheDocument();
+  });
+
+  it('no longer renders a separate "Alertas" nav item — Stock owns the alert workflow', () => {
+    renderLayout();
+
+    expect(screen.queryByRole('link', { name: /Alertas/ })).not.toBeInTheDocument();
   });
 
   it('opens the user menu to reveal the name, role badge and branch name', async () => {
     renderLayout();
     await openUserMenu();
 
-    expect(screen.getByText('Ana Torres')).toBeInTheDocument();
-    expect(screen.getByText('Administrador')).toBeInTheDocument();
+    // Scoped to the avatar's own wrapper: the branch name also appears in the
+    // always-visible topbar chip (see the test below), so an unscoped query
+    // would match twice.
+    const dropdown = screen.getByRole('button', { name: /Menú de usuario/ }).parentElement as HTMLElement;
+    expect(within(dropdown).getByText('Ana Torres')).toBeInTheDocument();
+    expect(within(dropdown).getByText('Administrador')).toBeInTheDocument();
+    expect(within(dropdown).getByText('Sucursal Centro')).toBeInTheDocument();
+  });
+
+  it('shows the branch name in the topbar chrome for at-a-glance orientation', () => {
+    renderLayout();
+
     expect(screen.getByText('Sucursal Centro')).toBeInTheDocument();
   });
 
-  it('does not render a badge on the Alertas link when the pending count is 0', () => {
-    renderLayout();
-
-    expect(screen.getByRole('link', { name: 'Alertas' })).toBeInTheDocument();
-    expect(screen.queryByText('3')).not.toBeInTheDocument();
-  });
-
-  it('renders the pending count as a badge on the Alertas nav link when > 0', () => {
-    mockUsePendingAlertsCount.mockReturnValue(3);
-
-    renderLayout();
-
-    const alertsLink = screen.getByRole('link', { name: /Alertas/ });
-    expect(within(alertsLink).getByText('3')).toBeInTheDocument();
-  });
-
   it("marks the current route's NavLink as active", () => {
-    renderLayout(ROUTES.INVENTORY);
+    renderLayout(ROUTES.ENTRIES);
 
-    expect(screen.getByRole('link', { name: 'Inventario' })).toHaveClass('text-primary');
-    expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveClass('text-primary');
+    expect(screen.getByRole('link', { name: NAV.entries })).toHaveClass('bg-nav-active', 'text-nav-text');
+    expect(screen.getByRole('link', { name: NAV.sales })).not.toHaveClass('bg-nav-active', 'text-nav-text');
   });
 
   it('renders the matched child route inside the outlet', () => {
     renderLayout(ROUTES.SALES);
 
     expect(screen.getByText('Sales content')).toBeInTheDocument();
+  });
+
+  it('navigates to the profile page and closes the menu when "Mi perfil" is clicked', async () => {
+    renderLayout();
+    const user = await openUserMenu();
+
+    await user.click(screen.getByRole('link', { name: 'Mi perfil' }));
+
+    expect(screen.getByText('Profile content')).toBeInTheDocument();
+    expect(screen.queryByText('Ana Torres')).not.toBeInTheDocument();
   });
 
   it('calls signOut when "Cerrar sesión" is clicked', async () => {
@@ -121,17 +159,49 @@ describe('AppLayout', () => {
     expect(mockSignOut).toHaveBeenCalledOnce();
   });
 
-  it('toggles the sidebar visibility from the header button', async () => {
-    const user = userEvent.setup();
+  it('renders the group headers', () => {
     renderLayout();
 
-    expect(screen.getByRole('link', { name: 'Inicio' })).toBeInTheDocument();
+    expect(screen.getByText('Ventas')).toBeInTheDocument();
+    expect(screen.getByText('Análisis')).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Mostrar u ocultar módulos' }));
-    expect(screen.queryByRole('link', { name: 'Inicio' })).not.toBeInTheDocument();
+  it('toggles the sidebar closed and open again on desktop', async () => {
+    renderLayout();
+    expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Mostrar u ocultar módulos' }));
-    expect(screen.getByRole('link', { name: 'Inicio' })).toBeInTheDocument();
+    await toggleSidebar();
+    expect(screen.queryByRole('link', { name: NAV.sales })).not.toBeInTheDocument();
+
+    await toggleSidebar();
+    expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
+  });
+
+  it('keeps the sidebar open after navigating on desktop', async () => {
+    renderLayout();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('link', { name: NAV.entries }));
+
+    expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
+  });
+
+  it('is closed by default on mobile', () => {
+    mockUseIsDesktop.mockReturnValue(false);
+    renderLayout();
+
+    expect(screen.queryByRole('link', { name: NAV.sales })).not.toBeInTheDocument();
+  });
+
+  it('closes the overlay drawer after navigating on mobile', async () => {
+    mockUseIsDesktop.mockReturnValue(false);
+    renderLayout();
+
+    await toggleSidebar();
+    expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('link', { name: NAV.entries }));
+    expect(screen.queryByRole('link', { name: NAV.sales })).not.toBeInTheDocument();
   });
 
   it('toggles the theme and applies it to <html data-theme>', async () => {
@@ -151,10 +221,142 @@ describe('AppLayout', () => {
     ).toBeInTheDocument();
   });
 
-  it('does not show the sidebar by default on a mobile viewport', () => {
-    mockUseIsDesktop.mockReturnValue(false);
+  it('does not show a badge on the notifications bell when the pending count is 0', () => {
     renderLayout();
 
-    expect(screen.queryByRole('link', { name: 'Inicio' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Notificaciones' })).toBeInTheDocument();
+  });
+
+  it('shows the pending count as a badge on the notifications bell when > 0', () => {
+    mockUsePendingAlertsCount.mockReturnValue(3);
+    renderLayout();
+
+    const bell = screen.getByRole('button', { name: 'Notificaciones' });
+    expect(within(bell).getByText('3')).toBeInTheDocument();
+  });
+
+  it('does not render the pending count badge on the Stock nav link — the bell is the only place it shows', () => {
+    mockUsePendingAlertsCount.mockReturnValue(3);
+    renderLayout();
+
+    const stockLink = screen.getByRole('link', { name: NAV.stock });
+    expect(within(stockLink).queryByText('3')).not.toBeInTheDocument();
+  });
+
+  it('shows "No hay alertas pendientes" in the bell dropdown when there are none', async () => {
+    const user = userEvent.setup();
+    renderLayout();
+
+    await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+
+    expect(screen.getByText('No hay alertas pendientes')).toBeInTheDocument();
+  });
+
+  it('lists pending alerts with days remaining in the bell dropdown and links to Alertas', async () => {
+    mockUsePendingAlertsPreview.mockReturnValue([
+      { uuid: 'a1', productName: 'Paracetamol 500mg', daysRemaining: 15 },
+      { uuid: 'a2', productName: 'Ibuprofeno 400mg', daysRemaining: -2 },
+    ]);
+    const user = userEvent.setup();
+    renderLayout();
+
+    await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+
+    expect(screen.getByText('Paracetamol 500mg')).toBeInTheDocument();
+    expect(screen.getByText('15 días')).toBeInTheDocument();
+    expect(screen.getByText('Vencido hace 2 días')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver todas las alertas' })).toHaveAttribute(
+      'href',
+      ROUTES.STOCK,
+    );
+  });
+
+  it('closes the open dropdown when Escape is pressed', async () => {
+    const user = userEvent.setup();
+    renderLayout();
+    await openUserMenu();
+    expect(screen.getByText('Ana Torres')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByText('Ana Torres')).not.toBeInTheDocument();
+  });
+
+  it("keeps a seller's Inventario group non-empty (Stock, Entradas, Kardex still show)", () => {
+    mockProfile('seller');
+    renderLayout();
+
+    expect(screen.getByText('Inventario')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.stock })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.entries })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.kardex })).toBeInTheDocument();
+  });
+
+  it('hides Ajustes and Auditoría from a seller', () => {
+    mockProfile('seller');
+    renderLayout();
+
+    expect(screen.queryByRole('link', { name: NAV.adjustments })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: NAV.audit })).not.toBeInTheDocument();
+  });
+
+  it('shows Ajustes and Auditoría to an admin', () => {
+    renderLayout();
+
+    expect(screen.getByRole('link', { name: NAV.adjustments })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.audit })).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'seller' as const,
+      [NAV.sales, NAV.stock, NAV.entries, NAV.kardex],
+      [NAV.products, NAV.categories, NAV.adjustments, NAV.audit, NAV.dashboard],
+    ],
+    [
+      'admin' as const,
+      [
+        NAV.sales,
+        NAV.products,
+        NAV.categories,
+        NAV.stock,
+        NAV.entries,
+        NAV.adjustments,
+        NAV.audit,
+        NAV.kardex,
+        NAV.dashboard,
+      ],
+      [],
+    ],
+  ])('%s sees exactly the expected nav items', (role, visible, hidden) => {
+    mockProfile(role);
+    renderLayout();
+
+    for (const label of visible) {
+      expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
+    }
+    for (const label of hidden) {
+      expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
+    }
+  });
+
+  it('renders the DB-driven role label for a seller', async () => {
+    mockProfile('seller');
+    renderLayout();
+
+    await openUserMenu();
+
+    expect(screen.getByText('Vendedor')).toBeInTheDocument();
+  });
+
+  it('closes the user menu when the notifications bell is opened', async () => {
+    const user = userEvent.setup();
+    renderLayout();
+    await openUserMenu();
+    expect(screen.getByText('Ana Torres')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+
+    expect(screen.queryByText('Ana Torres')).not.toBeInTheDocument();
   });
 });

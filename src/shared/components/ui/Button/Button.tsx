@@ -1,26 +1,39 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'tint';
 type ButtonSize = 'sm' | 'md' | 'icon';
+type ButtonShape = 'default' | 'pill';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  shape?: ButtonShape;
   isLoading?: boolean;
   fullWidth?: boolean;
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-700',
-  secondary: 'bg-white text-primary-700 border border-primary-300 hover:bg-primary-50',
+  primary: 'bg-primary-600 text-on-primary hover:bg-primary-700',
+  secondary: 'bg-surface text-primary-700 border border-primary-300 hover:bg-primary-50',
   danger: 'bg-danger text-white hover:brightness-110',
   ghost: 'bg-transparent text-text-2 hover:bg-surface-2',
+  // Matches the sidebar's active-nav-item look (AppLayout.tsx) — used for
+  // toggle/chip controls that need a "selected" resting state, not just hover.
+  tint: 'bg-primary-tint text-primary',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   sm: 'px-3 py-1.5 text-sm',
   md: 'px-4 py-2 text-base',
   icon: 'p-2',
+};
+
+// A single shape source avoids ever putting two conflicting radius utilities
+// (e.g. rounded-md + rounded-full) on one element — Tailwind's utilities are
+// emitted alphabetically, so the later one silently wins regardless of order.
+const SHAPE_CLASSES: Record<ButtonShape, string> = {
+  default: 'rounded-md',
+  pill: 'rounded-full',
 };
 
 function Spinner() {
@@ -45,6 +58,7 @@ function Spinner() {
 export function Button({
   variant = 'primary',
   size = 'md',
+  shape = 'default',
   isLoading = false,
   fullWidth = false,
   disabled,
@@ -53,10 +67,11 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const classes = [
-    'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors',
+    'inline-flex items-center justify-center gap-2 font-medium transition-colors',
     'disabled:cursor-not-allowed disabled:opacity-60',
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
+    SHAPE_CLASSES[shape],
     fullWidth ? 'w-full' : '',
     className ?? '',
   ]

@@ -1,53 +1,188 @@
 import { getPowerSync } from '@/lib/powersync';
 import { TABLES } from '@/shared/constants';
-import { nowIso } from '@/shared/datetime';
+import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
+import { multiplyMoney } from '@/shared/money';
 import type { BatchStock, SaleMovementInput } from './domain';
 
 // Only module in this feature allowed to import lib/ (see docs/DESIGN_NOTES.md).
 
-export interface ProductRow {
+type SqlQuery = { sql: string; parameters: (string | number)[] };
+
+const POS_PRODUCT_LIST_LIMIT = 50;
+
+interface PosProductRow {
   id: string;
-  code: string;
   name: string;
-  description: string | null;
+  presentation: string | null;
   unit_price: number;
+  stock: number;
 }
 
-export interface Product {
+export interface PosProduct {
   uuid: string;
-  code: string;
   name: string;
-  description: string | null;
+  presentation: string | null;
   unitPrice: number;
+  stock: number;
 }
 
-const MIN_SEARCH_TERM_LENGTH = 2;
-const SEARCH_RESULTS_LIMIT = 20;
+export interface PosProductFilters {
+  branchUuid: string;
+  search: string;
+  categoryUuid: string;
+}
 
-export function searchProductsQuery(term: string): { sql: string; parameters: string[] } {
-  const trimmed = term.trim();
-  if (trimmed.length < MIN_SEARCH_TERM_LENGTH) {
-    return {
-      sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE 0`,
-      parameters: [],
-    };
+export function posProductListQuery({ branchUuid, search, categoryUuid }: PosProductFilters): SqlQuery {
+  const conditions = ["p.status = 'active'", 'p.deleted_at IS NULL'];
+  const parameters: (string | number)[] = [];
+
+  const trimmed = search.trim();
+  if (trimmed) {
+    const pattern = `%${trimmed}%`;
+    conditions.push('(p.name LIKE ? OR p.code LIKE ?)');
+    parameters.push(pattern, pattern);
   }
-  const pattern = `%${trimmed}%`;
+  if (categoryUuid) {
+    conditions.push('p.category_uuid = ?');
+    parameters.push(categoryUuid);
+  }
+
   return {
-    sql:
-      `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} ` +
-      `WHERE name LIKE ? OR code LIKE ? ORDER BY name ASC LIMIT ${SEARCH_RESULTS_LIMIT}`,
-    parameters: [pattern, pattern],
+    sql: `SELECT p.id AS id, p.name AS name, p.presentation AS presentation, p.unit_price AS unit_price,
+                 COALESCE((
+                   SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
+                   JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
+                   WHERE bt.product_uuid = p.id AND m.branch_uuid = ?
+                 ), 0) AS stock
+          FROM ${TABLES.PRODUCTS} p
+          WHERE ${conditions.join(' AND ')}
+          ORDER BY p.name ASC
+          LIMIT ${POS_PRODUCT_LIST_LIMIT}`,
+    parameters: [branchUuid, ...parameters],
   };
 }
 
-export function mapProductRow(row: ProductRow): Product {
+export function mapPosProductRow(row: PosProductRow): PosProduct {
   return {
     uuid: row.id,
-    code: row.code,
     name: row.name,
-    description: row.description,
+    presentation: row.presentation,
     unitPrice: row.unit_price,
+    stock: row.stock,
+  };
+}
+
+export interface SalesPageParams {
+  branchUuid: string;
+  page: number;
+  pageSize: number;
+}
+
+interface SaleListRow {
+  id: string;
+  started_at: string;
+  finished_at: string;
+  total_amount: number;
+  branch_uuid: string;
+  branch_name: string | null;
+  cashier_name: string | null;
+  item_count: number;
+}
+
+export interface SaleListItem {
+  uuid: string;
+  startedAt: string;
+  finishedAt: string;
+  totalAmount: number;
+  branchUuid: string;
+  branchName: string | null;
+  cashierName: string | null;
+  itemCount: number;
+}
+
+export function salesPageQuery({ branchUuid, page, pageSize }: SalesPageParams): SqlQuery {
+  const offset = (page - 1) * pageSize;
+  return {
+    sql: `SELECT s.id AS id, s.started_at AS started_at, s.finished_at AS finished_at,
+                 s.total_amount AS total_amount, s.branch_uuid AS branch_uuid, b.name AS branch_name,
+                 pr.full_name AS cashier_name,
+                 (SELECT COUNT(*) FROM ${TABLES.SALE_ITEMS} si WHERE si.sale_uuid = s.id) AS item_count
+          FROM ${TABLES.SALES} s
+          LEFT JOIN ${TABLES.BRANCHES} b ON b.id = s.branch_uuid
+          LEFT JOIN ${TABLES.PROFILES} pr ON pr.id = s.user_uuid
+          WHERE s.branch_uuid = ?
+          ORDER BY ${sqlNormalizedTimestamp('s.started_at')} DESC
+          LIMIT ? OFFSET ?`,
+    parameters: [branchUuid, pageSize, offset],
+  };
+}
+
+export function salesCountQuery(branchUuid: string): SqlQuery {
+  return {
+    sql: `SELECT COUNT(*) AS sale_count FROM ${TABLES.SALES} WHERE branch_uuid = ?`,
+    parameters: [branchUuid],
+  };
+}
+
+export function mapSaleRow(row: SaleListRow): SaleListItem {
+  return {
+    uuid: row.id,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    totalAmount: row.total_amount,
+    branchUuid: row.branch_uuid,
+    branchName: row.branch_name,
+    cashierName: row.cashier_name,
+    itemCount: row.item_count,
+  };
+}
+
+interface SalesCountRow {
+  sale_count: number;
+}
+
+export function mapSalesCountRow(row: SalesCountRow): number {
+  return row.sale_count;
+}
+
+interface SaleItemDetailRow {
+  id: string;
+  quantity: number;
+  unit_price: number;
+  product_name: string;
+  batch_number: string;
+}
+
+export interface SaleItemDetail {
+  uuid: string;
+  productName: string;
+  batchNumber: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export function saleDetailQuery(saleUuid: string): SqlQuery {
+  return {
+    sql: `SELECT si.id AS id, si.quantity AS quantity, si.unit_price AS unit_price,
+                 p.name AS product_name, b.batch_number AS batch_number
+          FROM ${TABLES.SALE_ITEMS} si
+          JOIN ${TABLES.BATCHES} b ON b.id = si.batch_uuid
+          JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+          WHERE si.sale_uuid = ?
+          ORDER BY p.name ASC`,
+    parameters: [saleUuid],
+  };
+}
+
+export function mapSaleItemDetailRow(row: SaleItemDetailRow): SaleItemDetail {
+  return {
+    uuid: row.id,
+    productName: row.product_name,
+    batchNumber: row.batch_number,
+    quantity: row.quantity,
+    unitPrice: row.unit_price,
+    subtotal: multiplyMoney(row.unit_price, row.quantity),
   };
 }
 
@@ -93,7 +228,11 @@ export function todaySalesTotalQuery(
   sinceIso: string,
 ): { sql: string; parameters: string[] } {
   return {
-    sql: `SELECT SUM(total_amount) AS total FROM ${TABLES.SALES} WHERE branch_uuid = ? AND started_at >= ?`,
+    // started_at arrives in two text formats (Postgres-synced vs. locally
+    // written, see sqlNormalizedTimestamp) — normalize both sides before
+    // comparing, or synced rows silently compare as "before" sinceIso.
+    sql: `SELECT SUM(total_amount) AS total FROM ${TABLES.SALES}
+          WHERE branch_uuid = ? AND ${sqlNormalizedTimestamp('started_at')} >= ${sqlNormalizedTimestamp('?')}`,
     parameters: [branchUuid, sinceIso],
   };
 }

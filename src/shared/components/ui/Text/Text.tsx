@@ -13,10 +13,10 @@ interface TextProps {
 }
 
 const VARIANT_CLASSES: Record<TextVariant, string> = {
-  heading: 'text-2xl font-semibold text-slate-800',
-  subheading: 'text-lg font-medium text-slate-700',
-  body: 'text-base text-slate-700',
-  label: 'text-sm font-medium text-slate-700',
+  heading: 'text-2xl font-semibold text-text',
+  subheading: 'text-lg font-medium text-text',
+  body: 'text-base text-text',
+  label: 'text-sm font-medium text-text-2',
   error: 'text-sm text-danger',
 };
 

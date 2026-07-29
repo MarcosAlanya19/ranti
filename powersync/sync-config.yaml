@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://unpkg.com/@powersync/service-sync-rules@latest/schema/sync_rules.json
+
+# Classic bucket-definition sync rules (matches the app's client schema and
+# connector; kept in sync with the repo-root sync_rules.yaml reference).
+
+bucket_definitions:
+  # Shared catalog: every authenticated user
+  global:
+    data:
+      - SELECT uuid AS id, name, address
+        FROM branches
+        WHERE deleted_at IS NULL
+      - SELECT uuid AS id, code, name, description, unit_price,
+               category_uuid, presentation, status
+        FROM products
+        WHERE deleted_at IS NULL
+      - SELECT uuid AS id, name, description
+        FROM categories
+        WHERE deleted_at IS NULL
+      - SELECT code AS id, code, display_name
+        FROM roles
+
+  # Each user syncs only their own profile row
+  user_profile:
+    parameters: SELECT request.user_id() AS profile_id
+    data:
+      - SELECT uuid AS id, branch_uuid, role, full_name
+        FROM profiles
+        WHERE uuid = bucket.profile_id
+
+  # Branch partition: SQLite of branch 1 never contains branch 2 data
+  by_branch:
+    parameters: >
+      SELECT branch_uuid
+      FROM profiles
+      WHERE uuid = request.user_id()
+    data:
+      - SELECT uuid AS id, product_uuid, branch_uuid, batch_number,
+               expiry_date, unit_cost
+        FROM batches
+        WHERE branch_uuid = bucket.branch_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, batch_uuid, branch_uuid, movement_type,
+               quantity, user_uuid, reference_uuid, created_at
+        FROM inventory_movements
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, branch_uuid, user_uuid, started_at,
+               finished_at, total_amount
+        FROM sales
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, sale_uuid, batch_uuid, branch_uuid,
+               quantity, unit_price
+        FROM sale_items
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, batch_uuid, branch_uuid, days_remaining,
+               acknowledged, generated_at
+        FROM expiry_alerts
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, branch_uuid, user_uuid, counted_batches, line_accuracy,
+               quantity_accuracy, differences, created_at
+        FROM inventory_audits
+        WHERE branch_uuid = bucket.branch_uuid

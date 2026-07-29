@@ -1,6 +1,10 @@
 export * from './usePurchaseEntry';
 export * from './useAdjustment';
 export * from './usePhysicalCount';
+export * from './useAudits';
+export * from './useEntriesHistory';
+export * from './useAdjustmentsHistory';
 export * from './useActiveProductsCount';
-export { PHYSICAL_COUNT_STATUS, INVENTORY_TAB } from '../constants';
-export type { PhysicalCountStatus, InventoryTab } from '../constants';
+export * from './useStockOverview';
+export { PHYSICAL_COUNT_STATUS, STOCK_ALERT_FILTER } from '../constants';
+export type { PhysicalCountStatus, StockAlertFilter } from '../constants';

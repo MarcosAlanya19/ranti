@@ -1,4 +1,5 @@
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
+import { getPowerSync } from '@/lib/powersync';
 import { supabase } from '@/lib/supabase';
 import { TABLES } from '@/shared/constants';
 import type { Profile } from './domain/profile';
@@ -58,6 +59,26 @@ export async function fetchProfile(userUuid: string): Promise<Profile> {
   return parseProfile(data);
 }
 
+// Reads the LOCAL (already-synced) row instead of hitting Supabase — used to
+// refresh the in-memory profile after a local write (e.g. a name change)
+// without requiring connectivity.
+export async function fetchLocalProfile(userUuid: string): Promise<Profile> {
+  const rows = await getPowerSync().getAll<{
+    uuid: string;
+    branch_uuid: string;
+    role: string;
+    full_name: string;
+  }>(`SELECT id AS uuid, branch_uuid, role, full_name FROM ${TABLES.PROFILES} WHERE id = ?`, [
+    userUuid,
+  ]);
+
+  const row = rows[0];
+  if (!row) {
+    throw new Error(`No local profile found for user ${userUuid}`);
+  }
+  return parseProfile(row);
+}
+
 interface BranchRow {
   id: string;
   name: string;
@@ -77,4 +98,25 @@ export function getBranchByUuidQuery(branchUuid: string): { sql: string; paramet
 
 export function mapBranchRow(row: BranchRow): Branch {
   return { uuid: row.id, name: row.name };
+}
+
+interface RoleRow {
+  id: string;
+  display_name: string;
+}
+
+export interface RoleLabel {
+  code: string;
+  displayName: string;
+}
+
+export function getRoleByCodeQuery(code: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT id, display_name FROM ${TABLES.ROLES} WHERE id = ?`,
+    parameters: [code],
+  };
+}
+
+export function mapRoleRow(row: RoleRow): RoleLabel {
+  return { code: row.id, displayName: row.display_name };
 }

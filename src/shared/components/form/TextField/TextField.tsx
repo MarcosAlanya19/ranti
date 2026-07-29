@@ -40,7 +40,7 @@ export function TextField({
           autoComplete={autoComplete}
           aria-invalid={fieldError ? true : undefined}
           {...register(name, rules)}
-          className={`w-full rounded-md border border-slate-300 px-3 py-2 text-slate-800 focus:border-primary-600 focus:outline-none ${trailing ? 'pr-10' : ''}`}
+          className={`w-full rounded-md border border-border px-3 py-2 text-text focus:border-primary-600 focus:outline-none ${trailing ? 'pr-10' : ''}`}
         />
         {trailing && (
           <div className="absolute inset-y-0 right-0 flex items-center pr-2">{trailing}</div>

@@ -23,7 +23,7 @@ const MOVEMENT_LABEL: Record<MovementType, string> = {
 
 const MOVEMENT_BADGE_CLASSES: Record<MovementType, string> = {
   [MOVEMENT_TYPES.PurchaseEntry]: 'bg-success/10 text-success',
-  [MOVEMENT_TYPES.Sale]: 'bg-slate-100 text-slate-600',
+  [MOVEMENT_TYPES.Sale]: 'bg-surface-2 text-text-2',
   [MOVEMENT_TYPES.Adjustment]: 'bg-warning/10 text-warning',
   [MOVEMENT_TYPES.Shrinkage]: 'bg-danger/10 text-danger',
 };

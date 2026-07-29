@@ -144,15 +144,47 @@ describe('Table', () => {
         rows={ROWS}
         getRowKey={(row) => row.id}
         emptyMessage="Sin datos"
-        headClassName="bg-slate-50"
+        headClassName="custom-head-class"
       />,
     );
 
-    expect(screen.getByRole('columnheader', { name: 'Producto' })).toHaveClass('uppercase', 'py-2');
+    expect(screen.getByRole('columnheader', { name: 'Producto' })).toHaveClass('uppercase', 'px-4');
     expect(screen.getByRole('columnheader', { name: 'Producto' }).closest('tr')).toHaveClass(
-      'bg-slate-50',
+      'custom-head-class',
       'border-b',
     );
-    expect(screen.getByText('Paracetamol').closest('td')).toHaveClass('font-mono', 'py-2');
+    expect(screen.getByText('Paracetamol').closest('td')).toHaveClass('font-mono', 'px-4');
+  });
+
+  it('wraps the table in a bordered panel and borders every row but the last', () => {
+    render(
+      <Table<Row>
+        columns={[{ key: 'name', header: 'Producto' }]}
+        rows={ROWS}
+        getRowKey={(row) => row.id}
+        emptyMessage="Sin datos"
+      />,
+    );
+
+    expect(screen.getByRole('table').closest('div.overflow-x-auto')?.parentElement).toHaveClass(
+      'rounded-xl',
+      'border',
+    );
+    const [firstRow, lastRow] = screen.getAllByRole('row').slice(1);
+    expect(firstRow).toHaveClass('border-b');
+    expect(lastRow).not.toHaveClass('border-b');
+  });
+
+  it('marks right-aligned cells as tabular-nums so numbers line up', () => {
+    render(
+      <Table<Row>
+        columns={[{ key: 'qty', header: 'Cantidad', align: 'right' }]}
+        rows={ROWS}
+        getRowKey={(row) => row.id}
+        emptyMessage="Sin datos"
+      />,
+    );
+
+    expect(screen.getByText('10').closest('td')).toHaveClass('tabular-nums');
   });
 });

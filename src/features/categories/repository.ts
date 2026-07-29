@@ -8,38 +8,45 @@ import type { CategoryFormValues } from './domain';
 interface CategoryRow {
   id: string;
   name: string;
+  description: string | null;
 }
 
 export interface Category {
   uuid: string;
   name: string;
+  description: string | null;
+}
+
+function emptyToNull(value: string | undefined): string | null {
+  const trimmed = (value ?? '').trim();
+  return trimmed ? trimmed : null;
 }
 
 // deleted_at is excluded here (not by the sync bucket) so a local soft-delete
 // hides its own row immediately, without waiting for the next sync round-trip.
 export function categoriesQuery(): { sql: string; parameters: [] } {
   return {
-    sql: `SELECT id, name FROM ${TABLES.CATEGORIES} WHERE deleted_at IS NULL ORDER BY name ASC`,
+    sql: `SELECT id, name, description FROM ${TABLES.CATEGORIES} WHERE deleted_at IS NULL ORDER BY name ASC`,
     parameters: [],
   };
 }
 
 export function mapCategoryRow(row: CategoryRow): Category {
-  return { uuid: row.id, name: row.name };
+  return { uuid: row.id, name: row.name, description: row.description };
 }
 
 export async function createCategory(values: CategoryFormValues): Promise<void> {
-  await getPowerSync().execute(`INSERT INTO ${TABLES.CATEGORIES} (id, name) VALUES (?, ?)`, [
-    crypto.randomUUID(),
-    values.name,
-  ]);
+  await getPowerSync().execute(
+    `INSERT INTO ${TABLES.CATEGORIES} (id, name, description) VALUES (?, ?, ?)`,
+    [crypto.randomUUID(), values.name, emptyToNull(values.description)],
+  );
 }
 
 export async function updateCategory(uuid: string, values: CategoryFormValues): Promise<void> {
-  await getPowerSync().execute(`UPDATE ${TABLES.CATEGORIES} SET name = ? WHERE id = ?`, [
-    values.name,
-    uuid,
-  ]);
+  await getPowerSync().execute(
+    `UPDATE ${TABLES.CATEGORIES} SET name = ?, description = ? WHERE id = ?`,
+    [values.name, emptyToNull(values.description), uuid],
+  );
 }
 
 // Local UPDATE uploaded as a PATCH (see acknowledgeAlert in features/alerts/repository.ts):
@@ -49,4 +56,26 @@ export async function softDeleteCategory(uuid: string): Promise<void> {
     nowIso(),
     uuid,
   ]);
+}
+
+interface CategoryProductCountRow {
+  category_uuid: string;
+  product_count: number;
+}
+
+export interface CategoryProductCount {
+  categoryUuid: string;
+  productCount: number;
+}
+
+export function categoryProductCountsQuery(): { sql: string; parameters: [] } {
+  return {
+    sql: `SELECT category_uuid, COUNT(*) AS product_count FROM ${TABLES.PRODUCTS}
+          WHERE category_uuid IS NOT NULL AND deleted_at IS NULL GROUP BY category_uuid`,
+    parameters: [],
+  };
+}
+
+export function mapCategoryProductCountRow(row: CategoryProductCountRow): CategoryProductCount {
+  return { categoryUuid: row.category_uuid, productCount: row.product_count };
 }

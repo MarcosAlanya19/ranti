@@ -64,11 +64,15 @@ export function startOfTodayIso(): string {
   return `${day}T05:00:00.000Z`;
 }
 
-export function greetingPrefix(): string {
-  const hour = Number(hourFormatter.format(new Date()));
-  if (hour < 12) return 'Buen día';
-  if (hour < 19) return 'Buenas tardes';
-  return 'Buenas noches';
+export type PartOfDay = 'morning' | 'afternoon' | 'evening';
+
+// Label-free by design (mirrors features/alerts/domain/severity.ts): callers
+// map the bucket to locale text, this stays a pure Lima-hour classification.
+export function partOfDay(iso: string): PartOfDay {
+  const hour = Number(hourFormatter.format(new Date(iso)));
+  if (hour < 12) return 'morning';
+  if (hour < 19) return 'afternoon';
+  return 'evening';
 }
 
 // ISO 8601 ('YYYY-MM-DDTHH:mm:ss.sssZ') strings compare correctly with plain
@@ -79,4 +83,46 @@ export function compareIsoDates(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
+}
+
+// PowerSync tables hold timestamp columns in TWO valid text formats for the
+// same UTC instant: rows synced down from Postgres use a space separator
+// ('YYYY-MM-DD HH:MM:SS.ffffff+00'), rows written locally via nowIso() use
+// 'T'/'Z' ('YYYY-MM-DDTHH:MM:SS.sssZ'). Plain string comparison/ORDER BY
+// breaks because ' ' (0x20) sorts before 'T' (0x54) regardless of the actual
+// instant. sqlNormalizedTimestamp() wraps a column or '?' placeholder in the
+// SQL expression that normalizes both forms to a comparable
+// 'YYYY-MM-DDTHH:MM:SS' prefix (safe since both are UTC).
+export function sqlNormalizedTimestamp(sqlExpression: string): string {
+  return `substr(replace(${sqlExpression}, ' ', 'T'), 1, 19)`;
+}
+
+// Pure-JS mirror of sqlNormalizedTimestamp's logic, for unit-testing the
+// normalization without a SQLite harness.
+export function normalizeTimestampPrefix(value: string): string {
+  return value.replace(' ', 'T').slice(0, 19);
+}
+
+// Date.parse (not `new Date`) keeps this a plain millisecond diff. Shared by
+// the sales POS live timer and the sales-history "Duración" column (OE.3).
+export function elapsedSeconds(startIso: string, endIso: string): number {
+  return Math.max(0, Math.round((Date.parse(endIso) - Date.parse(startIso)) / 1000));
+}
+
+export function formatMmSs(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.round(totalSeconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const seconds = safeSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+const MS_PER_DAY = 86_400_000;
+
+// Both args are truncated to their 'YYYY-MM-DD' date part before diffing, so
+// time-of-day never skews the whole-day count — pass startOfTodayIso() (not
+// nowIso()) as todayIso so the Lima calendar day, not the UTC one, is used.
+export function daysUntil(expiryDateIso: string, todayIso: string): number {
+  const expiryDateOnly = expiryDateIso.slice(0, 10);
+  const todayDateOnly = todayIso.slice(0, 10);
+  return Math.round((Date.parse(expiryDateOnly) - Date.parse(todayDateOnly)) / MS_PER_DAY);
 }

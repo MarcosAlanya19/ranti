@@ -1,16 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { BanIcon, PencilIcon } from '@/app/icons';
 import { PRODUCT_STATUS, productSchema } from '@/features/products/domain';
 import type { ProductFormValues } from '@/features/products/domain';
 import { useCategoryOptions, useProducts } from '@/features/products/hooks';
-import type { Product } from '@/features/products/repository';
+import type { ProductWithStock } from '@/features/products/hooks';
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
+import { Modal } from '@/shared/components/Modal';
+import { PageLayout } from '@/shared/components/PageLayout';
 import { Pagination } from '@/shared/components/Pagination';
 import { SearchField } from '@/shared/components/SearchField';
 import { Select } from '@/shared/components/Select';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { Table } from '@/shared/components/Table';
-import { Button, Text } from '@/shared/components/ui';
+import { Button, IconButton } from '@/shared/components/ui';
 import { formatPEN } from '@/shared/money';
 import { ProductForm } from '../ProductForm';
 
@@ -27,7 +31,7 @@ const EMPTY_VALUES: ProductFormValues = {
 // Component-layer mapping (domain stays label/color-free, see DESIGN_NOTES.md).
 const STATUS_BADGE_CLASSES: Record<string, string> = {
   [PRODUCT_STATUS.Active]: 'bg-success/10 text-success',
-  [PRODUCT_STATUS.Inactive]: 'bg-slate-100 text-slate-600',
+  [PRODUCT_STATUS.Inactive]: 'bg-surface-2 text-text-2',
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -54,14 +58,14 @@ export function ProductsPage() {
     createProduct,
     updateProduct,
     setProductStatus,
-    deleteProduct,
     isCreating,
     isUpdating,
     isTogglingStatus,
-    isDeleting,
   } = useProducts();
   const categoryOptions = useCategoryOptions();
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingProduct, setEditingProduct] = useState<ProductWithStock | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [deactivatingProduct, setDeactivatingProduct] = useState<ProductWithStock | null>(null);
 
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -69,7 +73,13 @@ export function ProductsPage() {
     defaultValues: EMPTY_VALUES,
   });
 
-  function startEdit(product: Product) {
+  function openCreateModal() {
+    setEditingProduct(null);
+    form.reset(EMPTY_VALUES);
+    setIsModalOpen(true);
+  }
+
+  function startEdit(product: ProductWithStock) {
     setEditingProduct(product);
     form.reset({
       code: product.code,
@@ -80,9 +90,11 @@ export function ProductsPage() {
       categoryUuid: product.categoryUuid ?? '',
       status: product.status,
     });
+    setIsModalOpen(true);
   }
 
-  function cancelEdit() {
+  function closeModal() {
+    setIsModalOpen(false);
     setEditingProduct(null);
     form.reset(EMPTY_VALUES);
   }
@@ -92,13 +104,24 @@ export function ProductsPage() {
       ? await updateProduct(editingProduct.uuid, values)
       : await createProduct(values);
     if (result === undefined) return;
-    cancelEdit();
+    closeModal();
   }
 
-  function toggleStatus(product: Product) {
-    const nextStatus =
-      product.status === PRODUCT_STATUS.Active ? PRODUCT_STATUS.Inactive : PRODUCT_STATUS.Active;
-    void setProductStatus(product.uuid, nextStatus);
+  // Deactivation is destructive (hides the product from the point of sale),
+  // so it routes through ConfirmDialog; activation stays immediate below.
+  function toggleStatus(product: ProductWithStock) {
+    if (product.status === PRODUCT_STATUS.Active) {
+      setDeactivatingProduct(product);
+      return;
+    }
+    void setProductStatus(product.uuid, PRODUCT_STATUS.Active);
+  }
+
+  async function confirmDeactivate() {
+    if (!deactivatingProduct) return;
+    const result = await setProductStatus(deactivatingProduct.uuid, PRODUCT_STATUS.Inactive);
+    if (result === undefined) return;
+    setDeactivatingProduct(null);
   }
 
   const categoryFilterOptions = [
@@ -107,18 +130,37 @@ export function ProductsPage() {
   ];
 
   return (
-    <div className="flex flex-1 flex-col gap-6 p-6">
-      <Text as="h1" variant="heading">
-        Productos
-      </Text>
+    <PageLayout
+      title="Productos"
+      description="Catálogo y precios de venta"
+      actions={<Button onClick={openCreateModal}>Nuevo producto</Button>}
+      footer={
+        <Pagination page={page} pageCount={pageCount} onPageChange={setPage} totalLabel={totalLabel(totalCount)} />
+      }
+    >
+      <Modal
+        open={isModalOpen}
+        onClose={closeModal}
+        title={editingProduct ? 'Editar producto' : 'Nuevo producto'}
+      >
+        <ProductForm
+          form={form}
+          categoryOptions={categoryOptions}
+          onSubmit={handleSubmit}
+          onCancel={closeModal}
+          isEditing={editingProduct !== null}
+          isLoading={isCreating || isUpdating}
+        />
+      </Modal>
 
-      <ProductForm
-        form={form}
-        categoryOptions={categoryOptions}
-        onSubmit={handleSubmit}
-        onCancel={cancelEdit}
-        isEditing={editingProduct !== null}
-        isLoading={isCreating || isUpdating}
+      <ConfirmDialog
+        open={deactivatingProduct !== null}
+        variant="danger"
+        title="Desactivar producto"
+        message={`¿Desactivar «${deactivatingProduct?.name ?? ''}»? No aparecerá en el punto de venta.`}
+        onConfirm={() => void confirmDeactivate()}
+        onClose={() => setDeactivatingProduct(null)}
+        isLoading={isTogglingStatus}
       />
 
       <div className="flex flex-wrap gap-3">
@@ -141,7 +183,7 @@ export function ProductsPage() {
       {isLoading ? (
         <Skeleton lines={4} className="h-10 w-full" />
       ) : (
-        <Table<Product>
+        <Table<ProductWithStock>
           columns={[
             {
               key: 'name',
@@ -149,7 +191,7 @@ export function ProductsPage() {
               render: (product) => (
                 <div className="flex flex-col">
                   <span>{product.name}</span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-text-3">
                     {product.code}
                     {product.presentation ? ` · ${product.presentation}` : ''}
                   </span>
@@ -167,6 +209,12 @@ export function ProductsPage() {
               render: (product) => formatPEN(product.unitPrice),
             },
             {
+              key: 'stock',
+              header: 'Stock',
+              align: 'right',
+              render: (product) => product.stock,
+            },
+            {
               key: 'status',
               header: 'Estado',
               render: (product) => (
@@ -181,29 +229,27 @@ export function ProductsPage() {
               key: 'actions',
               header: '',
               align: 'right',
-              render: (product) => (
-                <div className="flex justify-end gap-2">
-                  <Button variant="ghost" size="sm" onClick={() => startEdit(product)}>
-                    Editar
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    isLoading={isTogglingStatus}
-                    onClick={() => toggleStatus(product)}
-                  >
-                    {product.status === PRODUCT_STATUS.Active ? 'Desactivar' : 'Activar'}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    isLoading={isDeleting}
-                    onClick={() => void deleteProduct(product.uuid)}
-                  >
-                    Eliminar
-                  </Button>
-                </div>
-              ),
+              render: (product) => {
+                const toggleLabel =
+                  product.status === PRODUCT_STATUS.Active
+                    ? `Desactivar ${product.name}`
+                    : `Activar ${product.name}`;
+                return (
+                  <div className="flex justify-end gap-2">
+                    <IconButton
+                      icon={<PencilIcon />}
+                      label={`Editar ${product.name}`}
+                      onClick={() => startEdit(product)}
+                    />
+                    <IconButton
+                      icon={<BanIcon />}
+                      label={toggleLabel}
+                      isLoading={isTogglingStatus}
+                      onClick={() => toggleStatus(product)}
+                    />
+                  </div>
+                );
+              },
             },
           ]}
           rows={products}
@@ -211,8 +257,6 @@ export function ProductsPage() {
           emptyMessage="Todavía no se registraron productos."
         />
       )}
-
-      <Pagination page={page} pageCount={pageCount} onPageChange={setPage} totalLabel={totalLabel(totalCount)} />
-    </div>
+    </PageLayout>
   );
 }

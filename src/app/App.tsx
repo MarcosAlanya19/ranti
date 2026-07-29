@@ -1,15 +1,20 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AlertsInbox } from '@/features/alerts/components';
 import { AuthProvider, LoginPage, RequireAuth } from '@/features/auth/components';
 import { CategoriesPage } from '@/features/categories/components';
 import { DashboardPage } from '@/features/dashboard/components';
-import { InventoryPage } from '@/features/inventory/components';
+import {
+  AdjustmentsPage,
+  AuditPage,
+  EntriesPage,
+  KardexPage,
+  StockView,
+} from '@/features/inventory/components';
 import { ProductsPage } from '@/features/products/components';
+import { ProfilePage } from '@/features/profile/components';
 import { PosPage } from '@/features/sales/components';
 import { ROLES, ROUTES } from '@/shared/constants';
 import { Toaster } from '@/shared/services/toast';
 import { AppLayout } from './AppLayout';
-import { HomePage } from './HomePage';
 import { SystemProvider } from './SystemProvider';
 
 export function App() {
@@ -27,10 +32,33 @@ export function App() {
                 </RequireAuth>
               }
             >
-              <Route path={ROUTES.HOME} element={<HomePage />} />
+              {/* Inicio was redundant with Punto de venta — land there instead. */}
+              <Route path={ROUTES.HOME} element={<Navigate to={ROUTES.SALES} replace />} />
               <Route path={ROUTES.SALES} element={<PosPage />} />
-              <Route path={ROUTES.INVENTORY} element={<InventoryPage />} />
-              <Route path={ROUTES.ALERTS} element={<AlertsInbox />} />
+              <Route path={ROUTES.STOCK} element={<StockView />} />
+              <Route path={ROUTES.ENTRIES} element={<EntriesPage />} />
+              <Route
+                path={ROUTES.ADJUSTMENTS}
+                element={
+                  <RequireAuth role={ROLES.Admin}>
+                    <AdjustmentsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path={ROUTES.AUDIT}
+                element={
+                  <RequireAuth role={ROLES.Admin}>
+                    <AuditPage />
+                  </RequireAuth>
+                }
+              />
+              <Route path={ROUTES.KARDEX} element={<KardexPage />} />
+              <Route path={ROUTES.PROFILE} element={<ProfilePage />} />
+              {/* Old tab-hub bookmark — redirects to the first of the four destinations. */}
+              <Route path={ROUTES.INVENTORY} element={<Navigate to={ROUTES.ENTRIES} replace />} />
+              {/* Alertas is fused into Stock's Alerta column/action now — redirect old bookmarks. */}
+              <Route path={ROUTES.ALERTS} element={<Navigate to={ROUTES.STOCK} replace />} />
               <Route
                 path={ROUTES.DASHBOARD}
                 element={

@@ -1,8 +1,9 @@
 import { getPowerSync } from '@/lib/powersync';
-import { TABLES } from '@/shared/constants';
+import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import type { MovementType } from '@/shared/constants';
-import { nowIso } from '@/shared/datetime';
-import type { InventoryMovementInput, NewBatch } from './domain';
+import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
+import { multiplyMoney } from '@/shared/money';
+import type { AuditSnapshot, InventoryMovementInput, NewBatch } from './domain';
 
 // Only module in this feature allowed to import lib/ — see docs/DESIGN_NOTES.md
 // for why product search is duplicated and why HAVING is dropped vs. sales/.
@@ -163,6 +164,79 @@ export async function getAllStockByBatch(branchUuid: string): Promise<BatchStock
   }));
 }
 
+interface StockOverviewRow {
+  batch_uuid: string;
+  product_name: string;
+  product_code: string;
+  presentation: string | null;
+  batch_number: string;
+  expiry_date: string;
+  stock: number;
+  alert_uuid: string | null;
+  alert_acknowledged: number | null;
+}
+
+export interface StockOverviewLine {
+  batchUuid: string;
+  productName: string;
+  productCode: string;
+  presentation: string | null;
+  batchNumber: string;
+  expiryDate: string;
+  stock: number;
+  alertUuid: string | null;
+  alertAcknowledged: boolean;
+}
+
+export interface StockOverviewParams {
+  branchUuid: string;
+  search: string;
+}
+
+// LEFT JOIN expiry_alerts (1:1 per batch, unique index on batch_uuid — see
+// 002_expiry_alerts_generation.sql) so the Stock semáforo can show/ack the
+// alert inline. See DESIGN_NOTES.md for why this differs from
+// getAllStockByBatch (order, p.deleted_at filter).
+export function stockOverviewQuery({
+  branchUuid,
+  search,
+}: StockOverviewParams): { sql: string; parameters: string[] } {
+  const trimmed = search.trim();
+  const hasSearch = trimmed.length >= MIN_SEARCH_TERM_LENGTH;
+  const pattern = `%${trimmed}%`;
+
+  return {
+    sql: `SELECT b.id AS batch_uuid, p.name AS product_name, p.code AS product_code,
+                 p.presentation AS presentation, b.batch_number AS batch_number,
+                 b.expiry_date AS expiry_date, COALESCE(SUM(m.quantity), 0) AS stock,
+                 ea.id AS alert_uuid, ea.acknowledged AS alert_acknowledged
+          FROM ${TABLES.BATCHES} b
+          JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+          LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
+          LEFT JOIN ${TABLES.EXPIRY_ALERTS} ea ON ea.batch_uuid = b.id AND ea.branch_uuid = b.branch_uuid
+          WHERE b.branch_uuid = ? AND p.deleted_at IS NULL
+          ${hasSearch ? 'AND (p.name LIKE ? OR p.code LIKE ?)' : ''}
+          GROUP BY b.id, p.name, p.code, p.presentation, b.batch_number, b.expiry_date,
+                   ea.id, ea.acknowledged
+          ORDER BY b.expiry_date ASC`,
+    parameters: hasSearch ? [branchUuid, pattern, pattern] : [branchUuid],
+  };
+}
+
+export function mapStockOverviewRow(row: StockOverviewRow): StockOverviewLine {
+  return {
+    batchUuid: row.batch_uuid,
+    productName: row.product_name,
+    productCode: row.product_code,
+    presentation: row.presentation,
+    batchNumber: row.batch_number,
+    expiryDate: row.expiry_date,
+    stock: row.stock,
+    alertUuid: row.alert_uuid ?? null,
+    alertAcknowledged: row.alert_acknowledged === 1,
+  };
+}
+
 export interface CreatePurchaseEntryInput {
   batch: NewBatch | null;
   movement: InventoryMovementInput;
@@ -225,29 +299,6 @@ export async function createMovement(movement: InventoryMovementInput): Promise<
   );
 }
 
-export async function createCountAdjustments(movements: InventoryMovementInput[]): Promise<void> {
-  const db = getPowerSync();
-  await db.writeTransaction(async (tx) => {
-    for (const movement of movements) {
-      await tx.execute(
-        `INSERT INTO ${TABLES.INVENTORY_MOVEMENTS}
-           (id, batch_uuid, branch_uuid, movement_type, quantity, user_uuid, reference_uuid, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          movement.uuid,
-          movement.batchUuid,
-          movement.branchUuid,
-          movement.movementType,
-          movement.quantity,
-          movement.userUuid,
-          movement.referenceUuid,
-          nowIso(),
-        ],
-      );
-    }
-  });
-}
-
 interface KardexRow {
   id: string;
   batch_uuid: string;
@@ -279,7 +330,7 @@ export function getKardex(
        FROM ${TABLES.INVENTORY_MOVEMENTS} m
        JOIN ${TABLES.BATCHES} b ON b.id = m.batch_uuid
        WHERE b.product_uuid = ? AND m.branch_uuid = ?
-       ORDER BY m.created_at DESC`,
+       ORDER BY ${sqlNormalizedTimestamp('m.created_at')} DESC`,
     parameters: [productUuid, branchUuid],
   };
 }
@@ -293,5 +344,155 @@ export function mapKardexRow(row: KardexRow): KardexEntry {
     quantity: row.quantity,
     referenceUuid: row.reference_uuid,
     createdAt: row.created_at,
+  };
+}
+
+interface AuditRow {
+  id: string;
+  branch_uuid: string;
+  user_uuid: string;
+  counted_batches: number;
+  line_accuracy: number;
+  quantity_accuracy: number;
+  differences: number;
+  created_at: string;
+}
+
+export interface Audit {
+  uuid: string;
+  branchUuid: string;
+  userUuid: string;
+  countedBatches: number;
+  lineAccuracy: number;
+  quantityAccuracy: number;
+  differences: number;
+  createdAt: string;
+}
+
+export function auditsQuery(branchUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT id, branch_uuid, user_uuid, counted_batches, line_accuracy,
+                 quantity_accuracy, differences, created_at
+          FROM ${TABLES.INVENTORY_AUDITS}
+          WHERE branch_uuid = ?
+          ORDER BY ${sqlNormalizedTimestamp('created_at')} DESC`,
+    parameters: [branchUuid],
+  };
+}
+
+export function mapAuditRow(row: AuditRow): Audit {
+  return {
+    uuid: row.id,
+    branchUuid: row.branch_uuid,
+    userUuid: row.user_uuid,
+    countedBatches: row.counted_batches,
+    lineAccuracy: row.line_accuracy,
+    quantityAccuracy: row.quantity_accuracy,
+    differences: row.differences,
+    createdAt: row.created_at,
+  };
+}
+
+export async function createAudit(audit: AuditSnapshot): Promise<void> {
+  await getPowerSync().execute(
+    `INSERT INTO ${TABLES.INVENTORY_AUDITS}
+       (id, branch_uuid, user_uuid, counted_batches, line_accuracy, quantity_accuracy, differences, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      audit.uuid,
+      audit.branchUuid,
+      audit.userUuid,
+      audit.countedBatches,
+      audit.lineAccuracy,
+      audit.quantityAccuracy,
+      audit.differences,
+      audit.createdAt,
+    ],
+  );
+}
+
+interface PurchaseEntryRow {
+  id: string;
+  created_at: string;
+  product_name: string;
+  batch_number: string;
+  quantity: number;
+  unit_cost: number;
+}
+
+export interface PurchaseEntryHistoryLine {
+  uuid: string;
+  createdAt: string;
+  productName: string;
+  batchNumber: string;
+  quantity: number;
+  unitCost: number;
+  total: number;
+}
+
+export function purchaseEntriesQuery(branchUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT m.id AS id, m.created_at AS created_at, p.name AS product_name,
+                 b.batch_number AS batch_number, m.quantity AS quantity, b.unit_cost AS unit_cost
+          FROM ${TABLES.INVENTORY_MOVEMENTS} m
+          JOIN ${TABLES.BATCHES} b ON b.id = m.batch_uuid
+          JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+          WHERE m.movement_type = ? AND m.branch_uuid = ?
+          ORDER BY ${sqlNormalizedTimestamp('m.created_at')} DESC`,
+    parameters: [MOVEMENT_TYPES.PurchaseEntry, branchUuid],
+  };
+}
+
+export function mapPurchaseEntryRow(row: PurchaseEntryRow): PurchaseEntryHistoryLine {
+  return {
+    uuid: row.id,
+    createdAt: row.created_at,
+    productName: row.product_name,
+    batchNumber: row.batch_number,
+    quantity: row.quantity,
+    unitCost: row.unit_cost,
+    total: multiplyMoney(row.unit_cost, row.quantity),
+  };
+}
+
+interface AdjustmentRow {
+  id: string;
+  created_at: string;
+  product_name: string;
+  batch_number: string;
+  movement_type: string;
+  quantity: number;
+}
+
+export interface AdjustmentHistoryLine {
+  uuid: string;
+  createdAt: string;
+  productName: string;
+  batchNumber: string;
+  movementType: typeof MOVEMENT_TYPES.Adjustment | typeof MOVEMENT_TYPES.Shrinkage;
+  quantity: number;
+}
+
+export function adjustmentsQuery(branchUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT m.id AS id, m.created_at AS created_at, p.name AS product_name,
+                 b.batch_number AS batch_number, m.movement_type AS movement_type, m.quantity AS quantity
+          FROM ${TABLES.INVENTORY_MOVEMENTS} m
+          JOIN ${TABLES.BATCHES} b ON b.id = m.batch_uuid
+          JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+          WHERE m.movement_type IN (?, ?) AND m.branch_uuid = ?
+          ORDER BY ${sqlNormalizedTimestamp('m.created_at')} DESC`,
+    parameters: [MOVEMENT_TYPES.Adjustment, MOVEMENT_TYPES.Shrinkage, branchUuid],
+  };
+}
+
+export function mapAdjustmentRow(row: AdjustmentRow): AdjustmentHistoryLine {
+  return {
+    uuid: row.id,
+    createdAt: row.created_at,
+    productName: row.product_name,
+    batchNumber: row.batch_number,
+    movementType: row.movement_type as AdjustmentHistoryLine['movementType'],
+    quantity: row.quantity,
   };
 }

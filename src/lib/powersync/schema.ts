@@ -27,7 +27,14 @@ const products = new Table({
 // Shared catalog, synced in the "global" bucket alongside branches/products.
 const categories = new Table({
   name: column.text,
+  description: column.text,
   deleted_at: column.text,
+});
+
+// Shared catalog, read-only from the client — labels for `profiles.role`.
+const roles = new Table({
+  code: column.text,
+  display_name: column.text,
 });
 
 const profiles = new Table({
@@ -94,6 +101,21 @@ const expiryAlerts = new Table(
   { indexes: { branch_acknowledged: ['branch_uuid', 'acknowledged'] } },
 );
 
+// Append-only physical-count snapshots (history), synced down for the
+// Auditoría list — each row is the OE.1 indicator at one point in time.
+const inventoryAudits = new Table(
+  {
+    branch_uuid: column.text,
+    user_uuid: column.text,
+    counted_batches: column.integer,
+    line_accuracy: column.real,
+    quantity_accuracy: column.real,
+    differences: column.integer,
+    created_at: column.text,
+  },
+  { indexes: { branch_created: ['branch_uuid', 'created_at'] } },
+);
+
 export const AppSchema = new Schema({
   [TABLES.BRANCHES]: branches,
   [TABLES.PRODUCTS]: products,
@@ -104,6 +126,8 @@ export const AppSchema = new Schema({
   [TABLES.SALE_ITEMS]: saleItems,
   [TABLES.EXPIRY_ALERTS]: expiryAlerts,
   [TABLES.CATEGORIES]: categories,
+  [TABLES.INVENTORY_AUDITS]: inventoryAudits,
+  [TABLES.ROLES]: roles,
 });
 
 export type Database = (typeof AppSchema)['types'];

@@ -7,6 +7,12 @@ export interface AuthContextValue {
   profile: Profile | null;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  // Re-reads the local profile row — called after a successful profile edit
+  // (e.g. renaming) so the AppLayout dropdown reflects it immediately.
+  refreshProfile: () => Promise<void>;
+  // Re-runs the local-first/network-refresh profile load for the current
+  // session — used by the ProfileUnavailable terminal state's "Reintentar".
+  retryProfileLoad: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

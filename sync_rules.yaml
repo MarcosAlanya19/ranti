@@ -22,9 +22,11 @@ bucket_definitions:
                category_uuid, presentation, status
         FROM products
         WHERE deleted_at IS NULL
-      - SELECT uuid AS id, name
+      - SELECT uuid AS id, name, description
         FROM categories
         WHERE deleted_at IS NULL
+      - SELECT code AS id, code, display_name
+        FROM roles
 
   # Each user syncs only their own profile row
   user_profile:
@@ -60,4 +62,8 @@ bucket_definitions:
       - SELECT uuid AS id, batch_uuid, branch_uuid, days_remaining,
                acknowledged, generated_at
         FROM expiry_alerts
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, branch_uuid, user_uuid, counted_batches, line_accuracy,
+               quantity_accuracy, differences, created_at
+        FROM inventory_audits
         WHERE branch_uuid = bucket.branch_uuid

@@ -1,0 +1,9 @@
+# Adds YAML Schema support for VSCode users with the YAML extension installed. This enables features like validation and autocompletion based on the provided schema.
+# yaml-language-server: $schema=https://unpkg.com/@powersync/cli-schemas@latest/json-schema/cli-config.json
+
+# This file is managed by the PowerSync CLI.
+# Run \`powersync link --help\` for more information.
+type: cloud
+instance_id: 6a533a70367771958b46fe17
+org_id: 6a53395381f6a000073a61a9
+project_id: 6a533a6e2e82bc0008be4610

@@ -12,7 +12,7 @@ export function SyncStatus() {
       <div className="flex items-center gap-2">
         <span className={`${DOT_CLASSES} bg-warning`} />
         <Text as="span" variant="label" className="text-warning">
-          Sin conexión — trabajando localmente
+          Sin conexión · local
         </Text>
       </div>
     );
@@ -21,8 +21,8 @@ export function SyncStatus() {
   if (status.dataFlowStatus.uploading || status.dataFlowStatus.downloading) {
     return (
       <div className="flex items-center gap-2">
-        <span className={`${DOT_CLASSES} animate-pulse bg-primary-600`} />
-        <Text as="span" variant="label" className="text-primary">
+        <span className={`${DOT_CLASSES} animate-pulse bg-nav-text-2`} />
+        <Text as="span" variant="label" className="text-nav-text-2!">
           Sincronizando…
         </Text>
       </div>
@@ -32,7 +32,7 @@ export function SyncStatus() {
   return (
     <div className="flex items-center gap-2">
       <span className={`${DOT_CLASSES} bg-success`} />
-      <Text as="span" variant="label" className="text-success">
+      <Text as="span" variant="label" className="text-success!">
         Sincronizado
         {status.lastSyncedAt && ` · ${formatDateTime(status.lastSyncedAt.toISOString())}`}
       </Text>

@@ -19,7 +19,7 @@ describe('SyncStatus', () => {
 
     render(<SyncStatus />);
 
-    expect(screen.getByText('Sin conexión — trabajando localmente')).toBeInTheDocument();
+    expect(screen.getByText('Sin conexión · local')).toBeInTheDocument();
   });
 
   it('renders the syncing state when connected and uploading/downloading', () => {

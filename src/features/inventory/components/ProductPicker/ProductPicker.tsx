@@ -37,7 +37,7 @@ export function ProductPicker({ selectedProduct, onSelect }: ProductPickerProps)
         placeholder="Buscar por nombre o código"
       />
       {searchTerm.trim().length > 0 && (
-        <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
+        <ul className="divide-y divide-border rounded-md border border-border">
           {products.map((product) => (
             <li key={product.uuid}>
               <Button

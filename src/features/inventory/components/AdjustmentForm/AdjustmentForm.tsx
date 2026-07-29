@@ -20,7 +20,11 @@ const TYPE_LABEL: Record<AdjustmentType, string> = {
 
 const DEFAULT_VALUES: AdjustmentFormState = { productUuid: '', batchUuid: '', quantity: 0 };
 
-export function AdjustmentForm() {
+interface AdjustmentFormProps {
+  onSaved?: () => void;
+}
+
+export function AdjustmentForm({ onSaved }: AdjustmentFormProps) {
   const [movementType, setMovementType] = useState<AdjustmentType>(MOVEMENT_TYPES.Adjustment);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const { batches, loadBatches, submit, isLoading } = useAdjustment(movementType);
@@ -51,6 +55,7 @@ export function AdjustmentForm() {
     if (result === undefined) return;
     setSelectedProduct(null);
     form.reset(DEFAULT_VALUES);
+    onSaved?.();
   }
 
   return (

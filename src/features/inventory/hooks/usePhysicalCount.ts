@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useAuth } from '@/features/auth/hooks';
-import { MOVEMENT_TYPES } from '@/shared/constants';
+import { nowIso } from '@/shared/datetime';
+import { useAsyncAction } from '@/shared/hooks';
 import { notify } from '@/shared/services/toast';
 import { PHYSICAL_COUNT_STATUS } from '../constants';
 import type { PhysicalCountStatus } from '../constants';
-import { buildMovement, calculateStockAccuracy } from '../domain';
+import { buildAuditSnapshot, calculateStockAccuracy } from '../domain';
 import type { StockCountLine } from '../domain';
 import * as repository from '../repository';
 import type { BatchStockLine } from '../repository';
@@ -44,46 +45,31 @@ export function usePhysicalCount() {
   );
 
   const accuracy = useMemo(() => calculateStockAccuracy(lines), [lines]);
-  const hasDiscrepancies = accuracy.totalLines > 0 && accuracy.accurateLines < accuracy.totalLines;
 
-  const registerAdjustments = useCallback(async () => {
-    if (!profile) {
-      notify.error('No se pudo identificar al usuario o la sede.');
-      return;
-    }
-    const discrepant = accuracy.lines.filter((line) => !line.isAccurate);
-    if (discrepant.length === 0) {
-      notify.info('No hay diferencias que registrar.');
-      return;
-    }
+  // Snapshot only, no adjustment movements — corrections happen in Ajustes.
+  const saveAuditAction = useCallback(async () => {
+    if (!profile) throw new Error('No se pudo identificar al usuario o la sede.');
+    if (accuracy.totalLines === 0) throw new Error('Carga el stock actual antes de guardar la auditoría.');
 
-    setStatus(PHYSICAL_COUNT_STATUS.Saving);
-    try {
-      const movements = discrepant.map((line) =>
-        buildMovement({
-          type: MOVEMENT_TYPES.Adjustment,
-          batchUuid: line.batchUuid,
-          branchUuid: profile.branchUuid,
-          quantity: line.difference,
-          userUuid: profile.uuid,
-        }),
-      );
-      await repository.createCountAdjustments(movements);
-      notify.success('Ajustes de conteo registrados correctamente.');
-      await loadBatches();
-    } catch (caught) {
-      setStatus(PHYSICAL_COUNT_STATUS.Error);
-      notify.error(caught instanceof Error ? caught.message : 'Ocurrió un error al registrar los ajustes.');
-    }
-  }, [accuracy.lines, loadBatches, profile]);
+    const audit = buildAuditSnapshot(lines, {
+      uuid: crypto.randomUUID(),
+      branchUuid: profile.branchUuid,
+      userUuid: profile.uuid,
+      createdAt: nowIso(),
+    });
+    await repository.createAudit(audit);
+    notify.success('Auditoría guardada correctamente.');
+  }, [accuracy.totalLines, lines, profile]);
+
+  const { execute: saveAudit, isLoading: isSaving } = useAsyncAction(saveAuditAction);
 
   return {
     status,
     batches,
     accuracy,
-    hasDiscrepancies,
     loadBatches,
     setCounted,
-    registerAdjustments,
+    saveAudit,
+    isSaving,
   };
 }

@@ -1,16 +1,31 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as HooksModule from '@/features/dashboard/hooks';
 import { DashboardPage } from './DashboardPage';
 
 const mockUseDashboard = vi.fn();
+const mockUsePendingAlertsCount = vi.fn();
+const mockUseTodaySalesTotal = vi.fn();
+const mockUseActiveProductsCount = vi.fn();
 
 vi.mock('@/features/dashboard/hooks', async () => {
   const actual = await vi.importActual<typeof HooksModule>('@/features/dashboard/hooks');
   return { ...actual, useDashboard: () => mockUseDashboard() };
 });
+
+vi.mock('@/features/alerts/hooks', () => ({
+  usePendingAlertsCount: () => mockUsePendingAlertsCount() as number,
+}));
+
+vi.mock('@/features/sales/hooks', () => ({
+  useTodaySalesTotal: () => mockUseTodaySalesTotal() as number,
+}));
+
+vi.mock('@/features/inventory/hooks', () => ({
+  useActiveProductsCount: () => mockUseActiveProductsCount() as number,
+}));
 
 const BASE_HOOK_RESULT = {
   view: 'stock',
@@ -27,6 +42,12 @@ const BASE_HOOK_RESULT = {
 };
 
 describe('DashboardPage', () => {
+  beforeEach(() => {
+    mockUsePendingAlertsCount.mockReturnValue(0);
+    mockUseTodaySalesTotal.mockReturnValue(125.5);
+    mockUseActiveProductsCount.mockReturnValue(42);
+  });
+
   it('shows the Spanish empty message when the active view has no rows', () => {
     mockUseDashboard.mockReturnValue(BASE_HOOK_RESULT);
 
@@ -35,11 +56,21 @@ describe('DashboardPage', () => {
     expect(screen.getByText('No hay datos de stock para mostrar.')).toBeInTheDocument();
   });
 
+  it('shows the "Resumen del día" KPI tiles above the view tabs', () => {
+    mockUseDashboard.mockReturnValue(BASE_HOOK_RESULT);
+
+    render(<DashboardPage />);
+
+    expect(screen.getByText('Resumen del día')).toBeInTheDocument();
+    expect(screen.getByText('S/ 125.50')).toBeInTheDocument();
+    expect(screen.getByText('42')).toBeInTheDocument();
+  });
+
   it('renders stock rows in the table', () => {
     mockUseDashboard.mockReturnValue({
       ...BASE_HOOK_RESULT,
       stockRows: [
-        { key: 'batch-1', branchName: 'Sede Centro', productName: 'Paracetamol', batchNumber: 'L1', expiryDate: '2026-08-01', stock: 40 },
+        { key: 'row-1', branchName: 'Sede Centro', productName: 'Paracetamol', lotes: 2, stock: 40, valorizado: 120 },
       ],
     });
 
@@ -47,6 +78,7 @@ describe('DashboardPage', () => {
 
     expect(screen.getByText('Paracetamol')).toBeInTheDocument();
     expect(screen.getByText('40')).toBeInTheDocument();
+    expect(screen.getByText('S/ 120.00')).toBeInTheDocument();
   });
 
   it('calls setView when a different tab is clicked', async () => {
@@ -103,7 +135,7 @@ describe('DashboardPage', () => {
     mockUseDashboard.mockReturnValue({
       ...BASE_HOOK_RESULT,
       stockRows: [
-        { key: 'batch-1', branchName: 'Sede Centro', productName: 'Paracetamol', batchNumber: 'L1', expiryDate: '2026-08-01', stock: 40 },
+        { key: 'row-1', branchName: 'Sede Centro', productName: 'Paracetamol', lotes: 2, stock: 40, valorizado: 120 },
       ],
     });
     const createObjectURL = vi.fn().mockReturnValue('blob:mock-url');
@@ -120,5 +152,47 @@ describe('DashboardPage', () => {
 
     clickSpy.mockRestore();
     vi.unstubAllGlobals();
+  });
+
+  it('renders the stock chart above the table without breaking it', async () => {
+    mockUseDashboard.mockReturnValue({
+      ...BASE_HOOK_RESULT,
+      stockRows: [
+        { key: 'row-1', branchName: 'Sede Centro', productName: 'Paracetamol', lotes: 2, stock: 40, valorizado: 120 },
+      ],
+    });
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByRole('img', { name: 'Valorizado por sede' })).toBeInTheDocument();
+    expect(screen.getByText('Paracetamol')).toBeInTheDocument();
+  });
+
+  it('renders the expired-batches chart for the "Vencidos por semana" view', async () => {
+    mockUseDashboard.mockReturnValue({
+      ...BASE_HOOK_RESULT,
+      view: 'expired',
+      expiredRows: [{ key: 'b1-2026-06-01', branchName: 'Sede Centro', weekStart: '2026-06-01', expiredBatches: 3 }],
+    });
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByRole('img', { name: 'Lotes vencidos por semana' })).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  it('renders the sale-time chart for the "Tiempo de venta" view', async () => {
+    mockUseDashboard.mockReturnValue({
+      ...BASE_HOOK_RESULT,
+      view: 'sale_time',
+      saleTimeRows: [{ key: 'b1-2026-06-01', branchName: 'Sede Centro', weekStart: '2026-06-01', avgSeconds: 92, salesCount: 5 }],
+    });
+
+    render(<DashboardPage />);
+
+    expect(
+      await screen.findByRole('img', { name: 'Tiempo promedio de registro de venta por semana' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1 min 32 s')).toBeInTheDocument();
   });
 });

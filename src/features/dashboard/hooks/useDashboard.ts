@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAsyncAction, useSearchParamState } from '@/shared/hooks';
 import { ALL_BRANCHES_VALUE, DASHBOARD_VIEW } from '../constants';
 import type { DashboardView } from '../constants';
+import { aggregateStockValueByProduct } from '../domain';
 import * as repository from '../repository';
 import type { AvgSaleTimeRow, Branch, CurrentStockRow, Product, WeeklyExpiredRow } from '../repository';
 
@@ -17,9 +18,9 @@ export interface StockDisplayRow {
   key: string;
   branchName: string;
   productName: string;
-  batchNumber: string;
-  expiryDate: string;
+  lotes: number;
   stock: number;
+  valorizado: number;
 }
 
 export interface ExpiredDisplayRow {
@@ -45,14 +46,18 @@ function productNameOf(products: Product[], productUuid: string): string {
   return products.find((product) => product.uuid === productUuid)?.name ?? UNKNOWN_LABEL;
 }
 
+// Resolves branch/product names per batch row, then folds batches into the
+// per-(branch,product) shape the Stock actual table/chart/CSV all share.
 function toStockRows(rows: CurrentStockRow[], branches: Branch[], products: Product[]): StockDisplayRow[] {
-  return rows.map((row) => ({
-    key: row.batchUuid,
+  const perBatch = rows.map((row) => ({
     branchName: branchNameOf(branches, row.branchUuid),
     productName: productNameOf(products, row.productUuid),
-    batchNumber: row.batchNumber,
-    expiryDate: row.expiryDate,
     stock: row.stock,
+    valorizado: row.value,
+  }));
+  return aggregateStockValueByProduct(perBatch).map((row) => ({
+    key: JSON.stringify([row.branchName, row.productName]),
+    ...row,
   }));
 }
 

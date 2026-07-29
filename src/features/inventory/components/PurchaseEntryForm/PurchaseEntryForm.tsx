@@ -19,7 +19,11 @@ const DEFAULT_VALUES: PurchaseEntryFormValues = {
   quantity: 1,
 };
 
-export function PurchaseEntryForm() {
+interface PurchaseEntryFormProps {
+  onSaved?: () => void;
+}
+
+export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const { batches, loadBatches, submit, isLoading } = usePurchaseEntry();
 
@@ -43,6 +47,7 @@ export function PurchaseEntryForm() {
     if (result === undefined) return;
     setSelectedProduct(null);
     form.reset(DEFAULT_VALUES);
+    onSaved?.();
   }
 
   return (

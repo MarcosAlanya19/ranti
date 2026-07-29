@@ -114,6 +114,37 @@ describe('toUploadOperation', () => {
     });
   });
 
+  it('maps a PUT entry to an inventory_audits insert, unchanged (numeric/real/integer columns pass through with no coercion)', () => {
+    const operation = toUploadOperation({
+      id: 'audit-1',
+      table: 'inventory_audits',
+      op: 'PUT',
+      opData: {
+        branch_uuid: 'branch-1',
+        user_uuid: 'user-1',
+        counted_batches: 12,
+        line_accuracy: 91.67,
+        quantity_accuracy: 88.5,
+        differences: 3,
+        created_at: '2026-07-11T10:00:00.000Z',
+      },
+    });
+    expect(operation).toEqual({
+      kind: 'insert',
+      table: 'inventory_audits',
+      payload: {
+        uuid: 'audit-1',
+        branch_uuid: 'branch-1',
+        user_uuid: 'user-1',
+        counted_batches: 12,
+        line_accuracy: 91.67,
+        quantity_accuracy: 88.5,
+        differences: 3,
+        created_at: '2026-07-11T10:00:00.000Z',
+      },
+    });
+  });
+
   it('maps a PUT entry to an insert operation', () => {
     const operation = toUploadOperation({
       id: 'sale-1',

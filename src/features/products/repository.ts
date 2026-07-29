@@ -134,6 +134,31 @@ export function mapCategoryOptionRow(row: CategoryOptionRow): CategoryOption {
   return { uuid: row.id, name: row.name };
 }
 
+interface ProductStockRow {
+  product_uuid: string;
+  stock: number;
+}
+
+export interface ProductStock {
+  productUuid: string;
+  stock: number;
+}
+
+export function productStockByBranchQuery(branchUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT b.product_uuid AS product_uuid, COALESCE(SUM(m.quantity), 0) AS stock
+          FROM ${TABLES.BATCHES} b
+          LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
+          WHERE b.branch_uuid = ?
+          GROUP BY b.product_uuid`,
+    parameters: [branchUuid],
+  };
+}
+
+export function mapProductStockRow(row: ProductStockRow): ProductStock {
+  return { productUuid: row.product_uuid, stock: row.stock };
+}
+
 function emptyToNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;

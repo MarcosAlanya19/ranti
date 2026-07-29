@@ -9,7 +9,7 @@ export function Skeleton({ className = 'h-4 w-full', lines }: SkeletonProps) {
     return (
       <div className="space-y-2" role="status" aria-label="Cargando">
         {Array.from({ length: lines }, (_, index) => (
-          <div key={index} className={`animate-pulse rounded bg-slate-200 ${className}`} />
+          <div key={index} className={`animate-pulse rounded bg-surface-2 ${className}`} />
         ))}
       </div>
     );
@@ -17,7 +17,7 @@ export function Skeleton({ className = 'h-4 w-full', lines }: SkeletonProps) {
 
   return (
     <div
-      className={`animate-pulse rounded bg-slate-200 ${className}`}
+      className={`animate-pulse rounded bg-surface-2 ${className}`}
       role="status"
       aria-label="Cargando"
     />

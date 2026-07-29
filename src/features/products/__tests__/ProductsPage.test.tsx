@@ -22,6 +22,7 @@ const PRODUCT = {
   categoryUuid: 'cat1',
   categoryName: 'Analgésicos',
   status: 'active',
+  stock: 42,
 };
 
 function baseHook(overrides: Record<string, unknown> = {}) {
@@ -39,11 +40,9 @@ function baseHook(overrides: Record<string, unknown> = {}) {
     createProduct: vi.fn().mockResolvedValue(undefined),
     updateProduct: vi.fn().mockResolvedValue(undefined),
     setProductStatus: vi.fn().mockResolvedValue(undefined),
-    deleteProduct: vi.fn().mockResolvedValue(undefined),
     isCreating: false,
     isUpdating: false,
     isTogglingStatus: false,
-    isDeleting: false,
     ...overrides,
   };
 }
@@ -53,13 +52,14 @@ describe('ProductsPage', () => {
     mockUseCategoryOptions.mockReturnValue([{ uuid: 'cat1', name: 'Analgésicos' }]);
   });
 
-  it('shows the Spanish empty message when there are no products', () => {
+  it('shows the header description and empty message when there are no products', () => {
     mockUseProducts.mockReturnValue(baseHook());
     render(<ProductsPage />);
+    expect(screen.getByText('Catálogo y precios de venta')).toBeInTheDocument();
     expect(screen.getByText('Todavía no se registraron productos.')).toBeInTheDocument();
   });
 
-  it('renders a row per product with its category name and formatted price', () => {
+  it('renders a row per product with its category name, price and stock', () => {
     mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], totalCount: 1 }));
     render(<ProductsPage />);
 
@@ -67,6 +67,7 @@ describe('ProductsPage', () => {
     expect(within(table).getByText('Paracetamol')).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'Analgésicos' })).toBeInTheDocument();
     expect(within(table).getByText('S/ 12.50')).toBeInTheDocument();
+    expect(within(table).getByText('42')).toBeInTheDocument();
     expect(within(table).getByText('Activo')).toBeInTheDocument();
   });
 
@@ -76,11 +77,33 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('status', { name: 'Cargando' })).toBeInTheDocument();
   });
 
+  it('opens the create modal with an empty form when "Nuevo producto" is clicked', async () => {
+    mockUseProducts.mockReturnValue(baseHook());
+    const user = userEvent.setup();
+    render(<ProductsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Nuevo producto' }));
+
+    expect(screen.getByRole('dialog', { name: 'Nuevo producto' })).toBeInTheDocument();
+  });
+
+  it('opens the edit modal pre-filled when a row\'s "Editar" is clicked', async () => {
+    mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], totalCount: 1 }));
+    const user = userEvent.setup();
+    render(<ProductsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Editar Paracetamol' }));
+
+    expect(screen.getByRole('dialog', { name: 'Editar producto' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Paracetamol')).toBeInTheDocument();
+  });
+
   it('requires code and name before the create button is enabled', async () => {
     mockUseProducts.mockReturnValue(baseHook());
     const user = userEvent.setup();
     render(<ProductsPage />);
 
+    await user.click(screen.getByRole('button', { name: 'Nuevo producto' }));
     await user.click(screen.getByLabelText('Código'));
     await user.tab();
 
@@ -88,26 +111,43 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('button', { name: 'Crear producto' })).toBeDisabled();
   });
 
-  it('toggles a product to inactive when "Desactivar" is clicked', async () => {
+  it('opens a confirm dialog and calls setProductStatus when "Desactivar" is confirmed', async () => {
     const setProductStatus = vi.fn().mockResolvedValue(undefined);
     mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], setProductStatus }));
     const user = userEvent.setup();
     render(<ProductsPage />);
 
-    await user.click(screen.getByRole('button', { name: 'Desactivar' }));
+    await user.click(screen.getByRole('button', { name: 'Desactivar Paracetamol' }));
+    expect(screen.getByText(/¿Desactivar «Paracetamol»\?/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
 
     expect(setProductStatus).toHaveBeenCalledWith('p1', 'inactive');
   });
 
-  it('calls deleteProduct when "Eliminar" is clicked', async () => {
-    const deleteProduct = vi.fn().mockResolvedValue(undefined);
-    mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], deleteProduct }));
+  it('does not call setProductStatus when the deactivate confirm dialog is cancelled', async () => {
+    const setProductStatus = vi.fn().mockResolvedValue(undefined);
+    mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], setProductStatus }));
     const user = userEvent.setup();
     render(<ProductsPage />);
 
-    await user.click(screen.getByRole('button', { name: 'Eliminar' }));
+    await user.click(screen.getByRole('button', { name: 'Desactivar Paracetamol' }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
 
-    expect(deleteProduct).toHaveBeenCalledWith('p1');
+    expect(setProductStatus).not.toHaveBeenCalled();
+  });
+
+  it('activates a product immediately, without a confirm dialog', async () => {
+    const setProductStatus = vi.fn().mockResolvedValue(undefined);
+    const inactiveProduct = { ...PRODUCT, status: 'inactive' };
+    mockUseProducts.mockReturnValue(baseHook({ products: [inactiveProduct], setProductStatus }));
+    const user = userEvent.setup();
+    render(<ProductsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Activar Paracetamol' }));
+
+    expect(setProductStatus).toHaveBeenCalledWith('p1', 'active');
+    expect(screen.queryByRole('dialog', { name: 'Desactivar producto' })).not.toBeInTheDocument();
   });
 
   it('seeds the search field with the current search term', () => {

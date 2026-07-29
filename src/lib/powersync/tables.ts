@@ -9,4 +9,6 @@ export const TABLES = {
   SALE_ITEMS: 'sale_items',
   EXPIRY_ALERTS: 'expiry_alerts',
   CATEGORIES: 'categories',
+  INVENTORY_AUDITS: 'inventory_audits',
+  ROLES: 'roles',
 } as const;

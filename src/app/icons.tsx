@@ -104,3 +104,127 @@ export function LayersIcon({ size = 16 }: IconProps) {
     </svg>
   );
 }
+
+// A shelf grid of stock units — distinct from BoxIcon's single 3D box and
+// LayersIcon's stacked-diamond catalog icon, used for the Stock nav item.
+export function StackIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <rect x="4" y="4" width="7" height="7" rx="1" />
+      <rect x="13" y="4" width="7" height="7" rx="1" />
+      <rect x="4" y="13" width="7" height="7" rx="1" />
+      <rect x="13" y="13" width="7" height="7" rx="1" />
+    </svg>
+  );
+}
+
+export function ArrowDownTrayIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <path d="M12 4v11" />
+      <polyline points="7 11 12 16 17 11" />
+      <path d="M4 19h16" />
+    </svg>
+  );
+}
+
+export function SlidersIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <line x1="5" y1="4" x2="5" y2="20" />
+      <circle cx="5" cy="9" r="2" fill="currentColor" stroke="none" />
+      <line x1="12" y1="4" x2="12" y2="20" />
+      <circle cx="12" cy="15" r="2" fill="currentColor" stroke="none" />
+      <line x1="19" y1="4" x2="19" y2="20" />
+      <circle cx="19" cy="7" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function ClipboardCheckIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V3.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 3.5V4" />
+      <polyline points="8.5 13 10.5 15 15.5 10" />
+    </svg>
+  );
+}
+
+export function ListIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <line x1="8" y1="6" x2="20" y2="6" />
+      <line x1="8" y1="12" x2="20" y2="12" />
+      <line x1="8" y1="18" x2="20" y2="18" />
+      <line x1="4" y1="6" x2="4.01" y2="6" />
+      <line x1="4" y1="12" x2="4.01" y2="12" />
+      <line x1="4" y1="18" x2="4.01" y2="18" />
+    </svg>
+  );
+}
+
+export function PencilIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+export function TrashIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <line x1="10" y1="11" x2="10" y2="17" />
+      <line x1="14" y1="11" x2="14" y2="17" />
+    </svg>
+  );
+}
+
+export function PlusIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
+export function MinusIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
+// Same glyph for "Desactivar" and "Activar" — only the aria-label changes.
+export function BanIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <polyline points="5 13 9 17 19 7" />
+    </svg>
+  );
+}
+
+export function MapPinIcon({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <path d="M12 21s7-6.5 7-11a7 7 0 0 0-14 0c0 4.5 7 11 7 11Z" />
+      <circle cx="12" cy="10" r="2.3" />
+    </svg>
+  );
+}

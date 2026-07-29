@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://unpkg.com/@powersync/cli-schemas@latest/json-schema/service-config.json
+
+# PowerSync Cloud instance config for Ranti. Secrets come from env (!env),
+# never committed. Deploy with: powersync deploy (after link cloud + login).
+_type: cloud
+
+name: ranti
+region: us
+
+replication:
+  connections:
+    - type: postgresql
+      hostname: db.aogccaeajdmxfrtjjxyz.supabase.co
+      port: 5432
+      database: postgres
+      username: postgres
+      password:
+        secret: !env POWERSYNC_DATABASE_PASSWORD
+      sslmode: verify-full
+
+# Verify Supabase-issued JWTs. With Supabase's asymmetric signing keys,
+# PowerSync auto-configures the JWKS endpoint for the project.
+client_auth:
+  supabase: true

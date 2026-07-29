@@ -7,7 +7,7 @@ import { PhysicalCountView } from './PhysicalCountView';
 const mockUsePhysicalCount = vi.fn();
 
 vi.mock('@/features/inventory/hooks', () => ({
-  PHYSICAL_COUNT_STATUS: { Idle: 'idle', Loading: 'loading', Ready: 'ready', Saving: 'saving', Error: 'error' },
+  PHYSICAL_COUNT_STATUS: { Idle: 'idle', Loading: 'loading', Ready: 'ready', Error: 'error' },
   usePhysicalCount: () => mockUsePhysicalCount(),
 }));
 
@@ -15,7 +15,6 @@ const PHYSICAL_COUNT_STATUS = {
   Idle: 'idle',
   Loading: 'loading',
   Ready: 'ready',
-  Saving: 'saving',
   Error: 'error',
 } as const;
 
@@ -24,10 +23,10 @@ function baseHook(overrides: Partial<ReturnType<typeof mockUsePhysicalCount>> = 
     status: PHYSICAL_COUNT_STATUS.Idle,
     batches: [],
     accuracy: { lines: [], totalLines: 0, accurateLines: 0, lineAccuracyPercent: 100, quantityPrecisionPercent: 100 },
-    hasDiscrepancies: false,
     loadBatches: vi.fn(),
     setCounted: vi.fn(),
-    registerAdjustments: vi.fn(),
+    saveAudit: vi.fn(),
+    isSaving: false,
     ...overrides,
   };
 }
@@ -51,42 +50,19 @@ describe('PhysicalCountView', () => {
           lineAccuracyPercent: 50,
           quantityPrecisionPercent: 86.67,
         },
-        hasDiscrepancies: true,
       }),
     );
 
-    render(<PhysicalCountView />);
+    render(<PhysicalCountView onSaved={vi.fn()} />);
 
     expect(screen.getByText('50%')).toBeInTheDocument();
     expect(screen.getByText('86.67%')).toBeInTheDocument();
     expect(screen.getByText('1 de 2 lotes')).toBeInTheDocument();
   });
 
-  it('disables "Registrar ajustes" when every line already matches', () => {
-    mockUsePhysicalCount.mockReturnValue(
-      baseHook({
-        status: PHYSICAL_COUNT_STATUS.Ready,
-        batches: [
-          { batchUuid: 'b1', productUuid: 'p1', productName: 'Paracetamol', batchNumber: 'L1', expiryDate: '2026-12-31', calculatedStock: 10 },
-        ],
-        accuracy: {
-          lines: [{ batchUuid: 'b1', calculatedStock: 10, countedStock: 10, difference: 0, isAccurate: true }],
-          totalLines: 1,
-          accurateLines: 1,
-          lineAccuracyPercent: 100,
-          quantityPrecisionPercent: 100,
-        },
-        hasDiscrepancies: false,
-      }),
-    );
-
-    render(<PhysicalCountView />);
-
-    expect(screen.getByRole('button', { name: 'Registrar ajustes' })).toBeDisabled();
-  });
-
-  it('asks for confirmation before calling registerAdjustments', async () => {
-    const registerAdjustments = vi.fn();
+  it('saves the audit snapshot and notifies onSaved on success', async () => {
+    const saveAudit = vi.fn().mockResolvedValue({ uuid: 'audit-1' });
+    const onSaved = vi.fn();
     mockUsePhysicalCount.mockReturnValue(
       baseHook({
         status: PHYSICAL_COUNT_STATUS.Ready,
@@ -100,19 +76,43 @@ describe('PhysicalCountView', () => {
           lineAccuracyPercent: 0,
           quantityPrecisionPercent: 80,
         },
-        hasDiscrepancies: true,
-        registerAdjustments,
+        saveAudit,
       }),
     );
     const user = userEvent.setup();
 
-    render(<PhysicalCountView />);
-    await user.click(screen.getByRole('button', { name: 'Registrar ajustes' }));
+    render(<PhysicalCountView onSaved={onSaved} />);
+    await user.click(screen.getByRole('button', { name: 'Guardar auditoría' }));
 
-    expect(registerAdjustments).not.toHaveBeenCalled();
-    expect(screen.getByText(/no se puede deshacer/)).toBeInTheDocument();
+    expect(saveAudit).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
-    expect(registerAdjustments).toHaveBeenCalledTimes(1);
+  it('does not call onSaved when saveAudit fails (returns undefined)', async () => {
+    const saveAudit = vi.fn().mockResolvedValue(undefined);
+    const onSaved = vi.fn();
+    mockUsePhysicalCount.mockReturnValue(
+      baseHook({
+        status: PHYSICAL_COUNT_STATUS.Ready,
+        batches: [
+          { batchUuid: 'b1', productUuid: 'p1', productName: 'Paracetamol', batchNumber: 'L1', expiryDate: '2026-12-31', calculatedStock: 10 },
+        ],
+        accuracy: {
+          lines: [{ batchUuid: 'b1', calculatedStock: 10, countedStock: 10, difference: 0, isAccurate: true }],
+          totalLines: 1,
+          accurateLines: 1,
+          lineAccuracyPercent: 100,
+          quantityPrecisionPercent: 100,
+        },
+        saveAudit,
+      }),
+    );
+    const user = userEvent.setup();
+
+    render(<PhysicalCountView onSaved={onSaved} />);
+    await user.click(screen.getByRole('button', { name: 'Guardar auditoría' }));
+
+    expect(saveAudit).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });

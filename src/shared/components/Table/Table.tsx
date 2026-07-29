@@ -20,9 +20,12 @@ interface TableProps<T> {
   onRowClick?: (row: T) => void;
 }
 
+// Shared by header <th> and body <td>: right-aligned columns are almost
+// always numeric (prices, counts, stock), so tabular-nums rides along with
+// the alignment instead of every consumer re-declaring it per cell.
 const ALIGN_CLASSES: Record<NonNullable<TableColumn<unknown>['align']>, string> = {
   left: 'text-left',
-  right: 'text-right',
+  right: 'text-right tabular-nums',
   center: 'text-center',
 };
 
@@ -47,7 +50,11 @@ export function Table<T>({
   onRowClick,
 }: TableProps<T>) {
   if (rows.length === 0) {
-    return <div className="text-sm text-slate-500">{emptyMessage}</div>;
+    return (
+      <div className="rounded-xl border border-border bg-surface overflow-hidden">
+        <div className="flex justify-center px-6 py-12 text-sm text-text-2">{emptyMessage}</div>
+      </div>
+    );
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTableRowElement>, row: T) {
@@ -58,59 +65,71 @@ export function Table<T>({
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className={joinClasses('border-b border-slate-200 text-slate-500', headClassName)}>
-            {columns.map((column) => (
-              <th
-                key={column.key}
-                className={joinClasses(
-                  `py-2 ${ALIGN_CLASSES[column.align ?? 'left']}`,
-                  column.headerClassName,
-                )}
-              >
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
+    <div className="rounded-xl border border-border bg-surface overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
             <tr
-              key={getRowKey(row)}
               className={joinClasses(
-                `border-b border-slate-100 ${index % 2 === 1 ? 'bg-slate-50' : ''}`,
-                onRowClick && 'cursor-pointer hover:bg-slate-100',
-                resolveClassName(rowClassName, row),
+                'border-b border-border bg-surface-2 text-xs font-medium text-text-3',
+                headClassName,
               )}
-              {...(onRowClick
-                ? {
-                    role: 'button' as const,
-                    tabIndex: 0,
-                    onClick: () => onRowClick(row),
-                    onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => handleKeyDown(event, row),
-                  }
-                : {})}
             >
               {columns.map((column) => (
-                <td
+                <th
                   key={column.key}
                   className={joinClasses(
-                    `py-2 ${ALIGN_CLASSES[column.align ?? 'left']}`,
-                    resolveClassName(column.cellClassName, row),
+                    `px-4 py-3 ${ALIGN_CLASSES[column.align ?? 'left']}`,
+                    column.headerClassName,
                   )}
                 >
-                  {column.render
-                    ? column.render(row)
-                    : String((row as Record<string, unknown>)[column.key] ?? '')}
-                </td>
+                  {column.header}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-        {footer && <tfoot>{footer}</tfoot>}
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => {
+              const isLastRow = index === rows.length - 1;
+              return (
+                <tr
+                  key={getRowKey(row)}
+                  className={joinClasses(
+                    !isLastRow && 'border-b border-border',
+                    'transition-colors hover:bg-surface-2/60',
+                    onRowClick &&
+                      'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                    resolveClassName(rowClassName, row),
+                  )}
+                  {...(onRowClick
+                    ? {
+                        role: 'button' as const,
+                        tabIndex: 0,
+                        onClick: () => onRowClick(row),
+                        onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => handleKeyDown(event, row),
+                      }
+                    : {})}
+                >
+                  {columns.map((column) => (
+                    <td
+                      key={column.key}
+                      className={joinClasses(
+                        `px-4 py-3 ${ALIGN_CLASSES[column.align ?? 'left']}`,
+                        resolveClassName(column.cellClassName, row),
+                      )}
+                    >
+                      {column.render
+                        ? column.render(row)
+                        : String((row as Record<string, unknown>)[column.key] ?? '')}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+          {footer && <tfoot>{footer}</tfoot>}
+        </table>
+      </div>
     </div>
   );
 }

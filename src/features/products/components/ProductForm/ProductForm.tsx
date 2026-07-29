@@ -1,5 +1,4 @@
 import type { UseFormReturn } from 'react-hook-form';
-import { PRODUCT_STATUS } from '@/features/products/domain';
 import type { ProductFormValues } from '@/features/products/domain';
 import type { CategoryOption } from '@/features/products/repository';
 import { Form, SelectField, TextField } from '@/shared/components/form';
@@ -14,13 +13,9 @@ interface ProductFormProps {
   isLoading: boolean;
 }
 
-const STATUS_OPTIONS = [
-  { value: PRODUCT_STATUS.Active, label: 'Activo' },
-  { value: PRODUCT_STATUS.Inactive, label: 'Inactivo' },
-];
-
-// Presentational: see features/categories/components/CategoryForm.tsx for why
-// the useForm instance is lifted to the parent instead of reset via useEffect.
+// Presentational, rendered inside the shared Modal (see ProductsPage) — status
+// stays out of this form on purpose (PRODUCT_STATUS defaults new rows to
+// active; toggling an existing row is the table's Desactivar/Activar action).
 export function ProductForm({
   form,
   categoryOptions,
@@ -37,24 +32,18 @@ export function ProductForm({
 
   return (
     <Form form={form} onSubmit={onSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <TextField name="code" label="Código" />
       <TextField name="name" label="Nombre" />
-      <TextField name="presentation" label="Presentación" />
-      <TextField name="unitPrice" label="Precio (S/)" type="number" rules={{ valueAsNumber: true }} />
+      <TextField name="code" label="Código" />
       <SelectField name="categoryUuid" label="Categoría" options={categorySelectOptions} />
-      <SelectField name="status" label="Estado" options={STATUS_OPTIONS} />
-      <div className="sm:col-span-2">
-        <TextField name="description" label="Descripción" />
-      </div>
+      <TextField name="presentation" label="Presentación" />
+      <TextField name="unitPrice" label="Precio de venta (S/)" type="number" rules={{ valueAsNumber: true }} />
       <div className="flex gap-2 sm:col-span-2">
         <Button type="submit" disabled={!formState.isValid} isLoading={isLoading}>
           {isEditing ? 'Guardar cambios' : 'Crear producto'}
         </Button>
-        {isEditing && (
-          <Button type="button" variant="secondary" onClick={onCancel}>
-            Cancelar
-          </Button>
-        )}
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          Cancelar
+        </Button>
       </div>
     </Form>
   );

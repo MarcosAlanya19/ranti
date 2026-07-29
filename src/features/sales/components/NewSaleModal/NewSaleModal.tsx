@@ -1,0 +1,266 @@
+import { useState } from 'react';
+import { CartIcon, MinusIcon, PlusIcon, TrashIcon } from '@/app/icons';
+import { useCategories } from '@/features/categories/hooks';
+import {
+  LOW_STOCK_THRESHOLD,
+  SALE_STATUS,
+  usePosProducts,
+  type useSale,
+} from '@/features/sales/hooks';
+import { EmptyState } from '@/shared/components/EmptyState';
+import { Modal } from '@/shared/components/Modal';
+import { SearchField } from '@/shared/components/SearchField';
+import { Skeleton } from '@/shared/components/Skeleton';
+import { Button, IconButton, Text } from '@/shared/components/ui';
+import { formatPEN, multiplyMoney } from '@/shared/money';
+import { SaleTicket } from '../SaleTicket';
+import { ElapsedTimer } from './ElapsedTimer';
+
+type Sale = ReturnType<typeof useSale>;
+
+interface NewSaleModalProps {
+  open: boolean;
+  onClose: () => void;
+  sale: Sale;
+  branchUuid: string;
+}
+
+const ALL_CATEGORIES_VALUE = '';
+
+// Stock badge for a product-list row: neutral, warning (low), or danger (none).
+function stockPresentation(stock: number) {
+  if (stock <= 0) return { label: 'Sin stock', className: 'font-medium text-danger' };
+  if (stock <= LOW_STOCK_THRESHOLD) {
+    return { label: `Stock: ${stock}`, className: 'font-medium text-warning' };
+  }
+  return { label: `Stock: ${stock}`, className: '' };
+}
+
+export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalProps) {
+  const [search, setSearch] = useState('');
+  const [categoryUuid, setCategoryUuid] = useState(ALL_CATEGORIES_VALUE);
+  const { categories } = useCategories();
+  const { products, isLoading: productsLoading } = usePosProducts({
+    branchUuid,
+    search,
+    categoryUuid,
+  });
+
+  const showTicket = sale.status === SALE_STATUS.Done && sale.ticket !== null;
+  const cartQuantityByProduct = new Map(sale.cart.map((line) => [line.productUuid, line.quantity]));
+  const stockByProduct = new Map(products.map((product) => [product.uuid, product.stock]));
+
+  return (
+    <Modal open={open} onClose={onClose} title="Nueva venta" size="full">
+      <div className="flex h-full min-h-0 flex-col gap-3 p-4">
+        {/* Discreet OE.3 elapsed-time readout — logic untouched, presentation only. */}
+        {sale.startedAt && !showTicket && (
+          <div className="flex flex-none items-center justify-end gap-1">
+            <Text as="span" variant="label" className="font-normal text-text-3">
+              Tiempo:
+            </Text>
+            <ElapsedTimer startedAt={sale.startedAt} />
+          </div>
+        )}
+
+        {showTicket && sale.ticket ? (
+          <div className="flex flex-1 items-center justify-center overflow-y-auto">
+            <div className="w-full max-w-xl">
+              <SaleTicket ticket={sale.ticket} onNewSale={sale.startNewSale} />
+            </div>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
+            <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+              <SearchField
+                value={search}
+                onSearch={setSearch}
+                placeholder="Nombre o código"
+                ariaLabel="Buscar producto"
+                autoFocus
+              />
+              <div className="flex flex-none gap-2 overflow-x-auto pb-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  shape="pill"
+                  className="shrink-0"
+                  variant={categoryUuid === ALL_CATEGORIES_VALUE ? 'tint' : 'ghost'}
+                  onClick={() => setCategoryUuid(ALL_CATEGORIES_VALUE)}
+                >
+                  Todas
+                </Button>
+                {categories.map((category) => (
+                  <Button
+                    key={category.uuid}
+                    type="button"
+                    size="sm"
+                    shape="pill"
+                    className="shrink-0"
+                    variant={categoryUuid === category.uuid ? 'tint' : 'ghost'}
+                    onClick={() => setCategoryUuid(category.uuid)}
+                  >
+                    {category.name}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {productsLoading ? (
+                  <Skeleton lines={3} className="h-12 w-full" />
+                ) : products.length === 0 ? (
+                  <Text variant="body" className="text-text-3">
+                    No se encontraron productos.
+                  </Text>
+                ) : (
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
+                    {products.map((product) => {
+                      const inCart = cartQuantityByProduct.get(product.uuid) ?? 0;
+                      const stock = stockPresentation(product.stock);
+                      const canAdd = product.stock > 0 && inCart < product.stock;
+
+                      return (
+                        <li
+                          key={product.uuid}
+                          className={`flex flex-col gap-2 rounded-lg border border-border p-3 ${
+                            product.stock <= 0 ? 'opacity-60' : ''
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 flex-col">
+                              <Text as="span" variant="body" className="truncate">
+                                {product.name}
+                              </Text>
+                              <Text as="span" variant="label" className="font-normal text-text-3">
+                                {product.presentation ?? '—'}
+                              </Text>
+                            </div>
+                            <IconButton
+                              Icon={PlusIcon}
+                              label={`Agregar ${product.name} al carrito`}
+                              disabled={!canAdd}
+                              onClick={() =>
+                                void sale.addProduct(
+                                  {
+                                    productUuid: product.uuid,
+                                    productName: product.name,
+                                    unitPrice: product.unitPrice,
+                                  },
+                                  1,
+                                )
+                              }
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <Text
+                              as="span"
+                              variant="label"
+                              className={`tabular-nums ${stock.className}`}
+                            >
+                              {stock.label}
+                            </Text>
+                            <Text as="span" variant="body" className="tabular-nums">
+                              {formatPEN(product.unitPrice)}
+                            </Text>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </section>
+
+            <section className="flex max-h-[45vh] min-h-0 w-full flex-none flex-col gap-3 md:max-h-none md:w-[380px]">
+              <Text as="h2" variant="subheading" className="flex-none">
+                Venta actual
+              </Text>
+
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {sale.cart.length === 0 ? (
+                  <EmptyState
+                    icon={<CartIcon size={24} />}
+                    title="Carrito vacío"
+                    description="Agregá productos desde la lista para empezar la venta."
+                  />
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {sale.cart.map((line) => {
+                      const stock = stockByProduct.get(line.productUuid);
+                      const canIncrement = stock === undefined || line.quantity < stock;
+
+                      return (
+                        <li
+                          key={line.productUuid}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-border p-2"
+                        >
+                          <div className="flex min-w-0 flex-col">
+                            <Text as="span" variant="body" className="truncate">
+                              {line.productName}
+                            </Text>
+                            <Text
+                              as="span"
+                              variant="label"
+                              className="font-normal tabular-nums text-text-3"
+                            >
+                              {formatPEN(multiplyMoney(line.unitPrice, line.quantity))}
+                            </Text>
+                          </div>
+                          <div className="flex flex-none items-center gap-2">
+                            <IconButton
+                              Icon={MinusIcon}
+                              label={`Quitar una unidad de ${line.productName}`}
+                              disabled={line.quantity <= 1}
+                              onClick={() =>
+                                void sale.setQuantity(line.productUuid, line.quantity - 1)
+                              }
+                            />
+                            <Text as="span" variant="body" className="w-6 text-center tabular-nums">
+                              {line.quantity}
+                            </Text>
+                            <IconButton
+                              Icon={PlusIcon}
+                              label={`Agregar una unidad de ${line.productName}`}
+                              disabled={!canIncrement}
+                              onClick={() =>
+                                void sale.setQuantity(line.productUuid, line.quantity + 1)
+                              }
+                            />
+                            <IconButton
+                              Icon={TrashIcon}
+                              variant="danger"
+                              label={`Quitar ${line.productName} del carrito`}
+                              onClick={() => sale.removeItem(line.productUuid)}
+                            />
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              <div className="flex flex-none items-end justify-between border-t border-border pt-3">
+                <Text as="span" variant="label" className="font-normal text-text-2">
+                  Total
+                </Text>
+                <Text as="span" variant="heading" className="tabular-nums">
+                  {formatPEN(sale.total)}
+                </Text>
+              </div>
+              <Button
+                fullWidth
+                className="flex-none"
+                disabled={sale.cart.length === 0}
+                isLoading={sale.status === SALE_STATUS.Saving}
+                onClick={() => void sale.confirmSale()}
+              >
+                Confirmar venta
+              </Button>
+            </section>
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}

@@ -1,53 +1,34 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PosPage } from './PosPage';
 
-function renderPage(initialEntry = '/sales') {
-  return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <PosPage />
-    </MemoryRouter>,
-  );
-}
-
+const mockUseAuth = vi.fn();
 const mockUseSale = vi.fn();
+const mockUseSalesHistory = vi.fn();
+const mockUseSaleDetail = vi.fn();
+
+vi.mock('@/features/auth/hooks', () => ({
+  useAuth: () => mockUseAuth(),
+}));
 
 vi.mock('@/features/sales/hooks', () => ({
-  SALE_STATUS: {
-    Idle: 'idle',
-    InProgress: 'in_progress',
-    Saving: 'saving',
-    Done: 'done',
-    Error: 'error',
-  },
   useSale: () => mockUseSale(),
+  useSalesHistory: () => mockUseSalesHistory(),
+  useSaleDetail: (saleUuid: string | null) => mockUseSaleDetail(saleUuid),
 }));
 
-const SALE_STATUS = {
-  Idle: 'idle',
-  InProgress: 'in_progress',
-  Saving: 'saving',
-  Done: 'done',
-  Error: 'error',
-} as const;
-
-vi.mock('@/features/sales/repository', () => ({
-  searchProductsQuery: () => ({ sql: '', parameters: [] }),
-  mapProductRow: (row: unknown) => row,
+vi.mock('../NewSaleModal', () => ({
+  NewSaleModal: ({ open }: { open: boolean }) => (open ? <div>Modal abierto</div> : null),
 }));
 
-vi.mock('@powersync/react', () => ({
-  useQuery: () => ({ data: [], isLoading: false, isFetching: false, error: undefined }),
-}));
-
-function baseSale(overrides: Partial<ReturnType<typeof mockUseSale>> = {}) {
+function baseSale(overrides: Record<string, unknown> = {}) {
   return {
-    status: SALE_STATUS.Idle,
+    status: 'idle',
     cart: [],
     total: 0,
+    startedAt: null,
     ticket: null,
     startSale: vi.fn(),
     addProduct: vi.fn(),
@@ -55,109 +36,184 @@ function baseSale(overrides: Partial<ReturnType<typeof mockUseSale>> = {}) {
     setQuantity: vi.fn(),
     confirmSale: vi.fn(),
     startNewSale: vi.fn(),
+    discardSale: vi.fn(),
     ...overrides,
   };
 }
 
+function baseHistory(overrides: Record<string, unknown> = {}) {
+  return {
+    sales: [],
+    isLoading: false,
+    page: 1,
+    setPage: vi.fn(),
+    pageCount: 1,
+    totalCount: 0,
+    ...overrides,
+  };
+}
+
+const SAMPLE_SALE = {
+  uuid: '1a2b3c4d-0000-0000-0000-000000000000',
+  startedAt: '2026-07-11T10:00:00.000Z',
+  finishedAt: '2026-07-11T10:00:41.000Z',
+  totalAmount: 12.5,
+  branchUuid: 'branch-1',
+  branchName: 'Sede Central',
+  cashierName: 'Ana Torres',
+  itemCount: 3,
+};
+
+const SAMPLE_ITEM = {
+  uuid: 'item-1',
+  productName: 'Paracetamol 500mg',
+  batchNumber: 'L-2026-01',
+  quantity: 2,
+  unitPrice: 5,
+  subtotal: 10,
+};
+
 describe('PosPage', () => {
-  it('shows "Nueva venta" before a sale has started', () => {
-    mockUseSale.mockReturnValue(baseSale());
-
-    renderPage();
-
-    expect(screen.getByRole('button', { name: 'Nueva venta' })).toBeInTheDocument();
+  beforeEach(() => {
+    mockUseSaleDetail.mockReturnValue({ items: [], isLoading: false });
   });
 
-  it('starts the timer via the click handler, not an effect', async () => {
+  it('shows the loading skeleton while the history query is loading', () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ isLoading: true }));
+
+    render(<PosPage />);
+
+    expect(screen.getByRole('status', { name: 'Cargando' })).toBeInTheDocument();
+  });
+
+  it('shows the empty-state invitation when there are no sales', () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory());
+
+    render(<PosPage />);
+
+    expect(screen.getByText('Aún no hay ventas registradas.')).toBeInTheDocument();
+  });
+
+  it('renders a sale row with its reference, item count, total and duration', () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
+
+    render(<PosPage />);
+
+    expect(screen.getByText('V-1A2B3C4D')).toBeInTheDocument();
+    expect(screen.getByText('S/ 12.50')).toBeInTheDocument();
+    expect(screen.getByText('0:41')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  it('hides the Sede column for a seller', () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
+
+    render(<PosPage />);
+
+    expect(screen.queryByText('Sede Central')).not.toBeInTheDocument();
+  });
+
+  it('shows the Sede column for an admin', () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'admin', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
+
+    render(<PosPage />);
+
+    expect(screen.getByText('Sede Central')).toBeInTheDocument();
+  });
+
+  it('starts the sale and opens the modal when "Nueva venta" is clicked', async () => {
     const startSale = vi.fn();
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
     mockUseSale.mockReturnValue(baseSale({ startSale }));
+    mockUseSalesHistory.mockReturnValue(baseHistory());
     const user = userEvent.setup();
 
-    renderPage();
+    render(<PosPage />);
     await user.click(screen.getByRole('button', { name: 'Nueva venta' }));
 
     expect(startSale).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Modal abierto')).toBeInTheDocument();
   });
 
-  it('renders cart lines and the running total once a sale is in progress', () => {
-    mockUseSale.mockReturnValue(
-      baseSale({
-        status: SALE_STATUS.InProgress,
-        cart: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2.5, quantity: 2 }],
-        total: 5,
-      }),
+  it('paginates via the shared Pagination component', () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(
+      baseHistory({ sales: [SAMPLE_SALE], page: 2, pageCount: 3, totalCount: 25 }),
     );
 
-    renderPage();
+    render(<PosPage />);
 
-    expect(screen.getByText('Paracetamol')).toBeInTheDocument();
-    expect(screen.getByText('Total: S/ 5.00')).toBeInTheDocument();
+    expect(screen.getByText('Página 2 de 3')).toBeInTheDocument();
+    expect(screen.getByText('25 ventas')).toBeInTheDocument();
   });
 
-  it('calls setQuantity and removeItem from the cart panel controls', async () => {
-    const setQuantity = vi.fn();
-    const removeItem = vi.fn();
-    mockUseSale.mockReturnValue(
-      baseSale({
-        status: SALE_STATUS.InProgress,
-        cart: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2.5, quantity: 2 }],
-        total: 5,
-        setQuantity,
-        removeItem,
-      }),
-    );
+  it('opens the sale detail drawer with the sale reference when a row is clicked', async () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
+    mockUseSaleDetail.mockReturnValue({ items: [SAMPLE_ITEM], isLoading: false });
     const user = userEvent.setup();
 
-    renderPage();
-    await user.click(screen.getByRole('button', { name: 'Agregar una unidad de Paracetamol' }));
-    await user.click(screen.getByRole('button', { name: 'Quitar' }));
+    render(<PosPage />);
+    await user.click(screen.getByText('V-1A2B3C4D'));
 
-    expect(setQuantity).toHaveBeenCalledWith('p1', 3);
-    expect(removeItem).toHaveBeenCalledWith('p1');
+    const drawer = screen.getByRole('dialog', { name: 'Venta V-1A2B3C4D' });
+    expect(drawer).toBeInTheDocument();
+    expect(mockUseSaleDetail).toHaveBeenCalledWith(SAMPLE_SALE.uuid);
+    expect(screen.getByText('Paracetamol 500mg')).toBeInTheDocument();
+    expect(screen.getByText('S/ 10.00')).toBeInTheDocument();
   });
 
-  it('calls confirmSale when confirming the sale', async () => {
-    const confirmSale = vi.fn();
-    mockUseSale.mockReturnValue(
-      baseSale({
-        status: SALE_STATUS.InProgress,
-        cart: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2.5, quantity: 2 }],
-        total: 5,
-        confirmSale,
-      }),
-    );
+  it('closes the sale detail drawer on Escape', async () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
+    mockUseSaleDetail.mockReturnValue({ items: [SAMPLE_ITEM], isLoading: false });
     const user = userEvent.setup();
 
-    renderPage();
-    await user.click(screen.getByRole('button', { name: 'Confirmar venta' }));
+    render(<PosPage />);
+    await user.click(screen.getByText('V-1A2B3C4D'));
+    expect(screen.getByRole('dialog', { name: 'Venta V-1A2B3C4D' })).toBeInTheDocument();
 
-    expect(confirmSale).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('renders the SaleTicket once the sale is done', () => {
-    mockUseSale.mockReturnValue(
-      baseSale({
-        status: SALE_STATUS.Done,
-        ticket: {
-          saleUuid: 'sale-1',
-          items: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2.5, quantity: 2 }],
-          total: 5,
-          startedAt: '2026-07-11T10:00:00.000Z',
-          finishedAt: '2026-07-11T10:00:20.000Z',
-        },
-      }),
-    );
+  it('shows a loading skeleton in the drawer while the sale detail query is loading', async () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
+    mockUseSaleDetail.mockReturnValue({ items: [], isLoading: true });
+    const user = userEvent.setup();
 
-    renderPage();
+    render(<PosPage />);
+    await user.click(screen.getByText('V-1A2B3C4D'));
 
-    expect(screen.getByText('Venta registrada')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Cargando' })).toBeInTheDocument();
   });
 
-  it('seeds the product search field from ?q= on reload', () => {
-    mockUseSale.mockReturnValue(baseSale({ status: SALE_STATUS.InProgress }));
+  it('shows an empty message in the drawer when the sale has no items', async () => {
+    mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
+    mockUseSale.mockReturnValue(baseSale());
+    mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
+    mockUseSaleDetail.mockReturnValue({ items: [], isLoading: false });
+    const user = userEvent.setup();
 
-    renderPage('/sales?q=para');
+    render(<PosPage />);
+    await user.click(screen.getByText('V-1A2B3C4D'));
 
-    expect(screen.getByDisplayValue('para')).toBeInTheDocument();
+    expect(screen.getByText('Sin ítems')).toBeInTheDocument();
   });
 });
