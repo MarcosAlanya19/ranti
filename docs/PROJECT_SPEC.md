@@ -30,8 +30,11 @@ conexión. **Restricción de costo:** despliegue íntegramente en planes gratuit
 
 ```
 PWA (React+Vite) → SQLite/WASM local → PowerSync → Supabase (Postgres+Auth+Edge Functions)
-                                                  → Cloudflare Pages (hosting del front)
+                                                  → Vercel (hosting del front)
 ```
+
+> Hosting del front revisado de Cloudflare Pages a Vercel — ver `docs/DEPLOY.md`
+> para el razonamiento. El resto de esta sección sigue cerrada.
 
 - **Frontend:** React 18 + Vite + TypeScript, como **SPA/PWA** (vite-plugin-pwa
   con Workbox). NO usar Next.js ni SSR: la app debe funcionar sin servidor.
@@ -540,7 +543,7 @@ Documentar en el README para que el usuario los haga:
 - Crear instancia en PowerSync Cloud, conectarla a Supabase, pegar sync_rules.
 - Variables de entorno: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
   `VITE_POWERSYNC_URL`.
-- Conectar el repo a Cloudflare Pages (build: `npm run build`, dir: `dist`).
+- Conectar el repo a Vercel (build: `npm run build`, dir: `dist`) — ver `docs/DEPLOY.md`.
 
 ## 11. CRITERIOS DE ACEPTACIÓN GLOBALES
 

@@ -36,6 +36,10 @@ jobs:
 
       - name: Test
         run: npm test
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
+          VITE_POWERSYNC_URL: https://placeholder.powersync.example
 
       - name: Build
         run: npm run build
