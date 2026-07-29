@@ -8,8 +8,6 @@ interface SaleTicketProps {
   onNewSale: () => void;
 }
 
-// Embedded inside NewSaleModal's panel as the post-confirm state — no outer
-// page/card chrome of its own, the Modal already supplies that.
 export function SaleTicket({ ticket, onNewSale }: SaleTicketProps) {
   const durationSeconds = elapsedSeconds(ticket.startedAt, ticket.finishedAt);
 
