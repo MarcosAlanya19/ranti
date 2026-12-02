@@ -27,7 +27,6 @@ vi.mock('@/features/sales/hooks', () => ({
     Done: 'done',
     Error: 'error',
   },
-  LOW_STOCK_THRESHOLD: 5,
   usePosProducts: (params: unknown) => mockUsePosProducts(params),
 }));
 
@@ -91,7 +90,7 @@ describe('NewSaleModal', () => {
   it('renders product rows and adds one to the cart via the "+" button', async () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({
-      products: [{ uuid: 'p1', name: 'Paracetamol', presentation: 'Caja x10', unitPrice: 2.5, stock: 8 }],
+      products: [{ uuid: 'p1', name: 'Paracetamol', unitPrice: 2.5, stock: 8 }],
       isLoading: false,
     });
     const addProduct = vi.fn();
@@ -99,7 +98,6 @@ describe('NewSaleModal', () => {
 
     renderModal({ addProduct });
     expect(screen.getByText('Paracetamol')).toBeInTheDocument();
-    expect(screen.getByText(/Caja x10/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Agregar Paracetamol al carrito' }));
 
@@ -134,7 +132,7 @@ describe('NewSaleModal', () => {
   it('disables an out-of-stock product\'s add button and shows "Sin stock"', () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({
-      products: [{ uuid: 'p2', name: 'Ibuprofeno', presentation: 'Caja x20', unitPrice: 3, stock: 0 }],
+      products: [{ uuid: 'p2', name: 'Ibuprofeno', unitPrice: 3, stock: 0 }],
       isLoading: false,
     });
 
@@ -147,7 +145,7 @@ describe('NewSaleModal', () => {
   it('caps the product-list add button once the cart already holds all available stock', () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({
-      products: [{ uuid: 'p1', name: 'Paracetamol', presentation: 'Caja x10', unitPrice: 2.5, stock: 2 }],
+      products: [{ uuid: 'p1', name: 'Paracetamol', unitPrice: 2.5, stock: 2 }],
       isLoading: false,
     });
 
@@ -161,7 +159,7 @@ describe('NewSaleModal', () => {
   it('caps the cart stepper "+" once the line quantity reaches the product stock', () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({
-      products: [{ uuid: 'p1', name: 'Paracetamol', presentation: 'Caja x10', unitPrice: 2.5, stock: 2 }],
+      products: [{ uuid: 'p1', name: 'Paracetamol', unitPrice: 2.5, stock: 2 }],
       isLoading: false,
     });
 
@@ -176,7 +174,7 @@ describe('NewSaleModal', () => {
   it('flags low-stock products with the warning styling', () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({
-      products: [{ uuid: 'p3', name: 'Amoxicilina', presentation: 'Caja x8', unitPrice: 5, stock: 3 }],
+      products: [{ uuid: 'p3', name: 'Amoxicilina', unitPrice: 5, stock: 3 }],
       isLoading: false,
     });
 

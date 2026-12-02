@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { PRODUCT_TYPES } from '@/shared/constants';
+import { BASE_UNITS } from '@/shared/units';
 import { PRODUCT_STATUS } from './productStatus';
 
 // Plain z.number(), no z.coerce/.optional().default() — same zodResolver
@@ -8,12 +10,22 @@ const unitPriceField = z
   .min(0, 'El precio no puede ser negativo');
 
 export const productSchema = z.object({
-  code: z.string().min(1, 'El código es obligatorio'),
-  name: z.string().min(1, 'El nombre es obligatorio'),
+  // .trim() before .min(): products.code is UNIQUE in Postgres, so a code of
+  // pure whitespace would otherwise parse successfully (min(1) measures raw
+  // length, not content) and occupy a real catalogue slot nobody else can use.
+  code: z.string().trim().min(1, 'El código es obligatorio'),
+  name: z.string().trim().min(1, 'El nombre es obligatorio'),
   description: z.string(),
-  presentation: z.string(),
   unitPrice: unitPriceField,
   categoryUuid: z.string(),
   status: z.enum([PRODUCT_STATUS.Active, PRODUCT_STATUS.Inactive]),
+  baseUnit: z.enum([
+    BASE_UNITS.Unidad,
+    BASE_UNITS.Gram,
+    BASE_UNITS.Kilogram,
+    BASE_UNITS.Milliliter,
+    BASE_UNITS.Liter,
+  ]),
+  productType: z.enum([PRODUCT_TYPES.Good, PRODUCT_TYPES.Service]),
 });
 export type ProductFormValues = z.infer<typeof productSchema>;

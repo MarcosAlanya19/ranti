@@ -70,8 +70,8 @@ export function ProfilePage() {
   }
 
   async function handleEmailSubmit(values: EmailChangeFormValues) {
-    const succeeded = await requestEmailChange(values.email);
-    if (succeeded) closeEmailModal();
+    const result = await requestEmailChange(values.email);
+    if (result.ok && result.value) closeEmailModal();
   }
 
   function closePasswordModal() {
@@ -80,8 +80,8 @@ export function ProfilePage() {
   }
 
   async function handlePasswordSubmit(values: PasswordChangeFormValues) {
-    const succeeded = await updatePassword(values.password);
-    if (succeeded) closePasswordModal();
+    const result = await updatePassword(values.password);
+    if (result.ok && result.value) closePasswordModal();
   }
 
   return (

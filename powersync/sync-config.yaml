@@ -4,38 +4,72 @@
 # connector; kept in sync with the repo-root sync_rules.yaml reference).
 
 bucket_definitions:
-  # Shared catalog: every authenticated user
-  global:
+
+  # System-level catalog: identical for every tenant, so it stays unparameterized.
+  system:
     data:
-      - SELECT uuid AS id, name, address
-        FROM branches
-        WHERE deleted_at IS NULL
-      - SELECT uuid AS id, code, name, description, unit_price,
-               category_uuid, presentation, status
-        FROM products
-        WHERE deleted_at IS NULL
-      - SELECT uuid AS id, name, description
-        FROM categories
-        WHERE deleted_at IS NULL
       - SELECT code AS id, code, display_name
         FROM roles
+      - SELECT code AS id, code, display_name, sunat_code
+        FROM packaging_types
 
-  # Each user syncs only their own profile row
-  user_profile:
-    parameters: SELECT request.user_id() AS profile_id
-    data:
-      - SELECT uuid AS id, branch_uuid, role, full_name
-        FROM profiles
-        WHERE uuid = bucket.profile_id
-
-  # Branch partition: SQLite of branch 1 never contains branch 2 data
-  by_branch:
+  # Tenant catalog. Parameterized by the caller's organization: before 014 this
+  # bucket had no parameters, so every device downloaded every tenant's branches,
+  # products and prices. That is a cross-tenant leak on the client, where it
+  # cannot be undone after the fact.
+  by_organization:
     parameters: >
-      SELECT branch_uuid
+      SELECT organization_uuid
       FROM profiles
       WHERE uuid = request.user_id()
     data:
-      - SELECT uuid AS id, product_uuid, branch_uuid, batch_number,
+      - SELECT uuid AS id, name
+        FROM organizations
+        WHERE uuid = bucket.organization_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, organization_uuid, name, address
+        FROM branches
+        WHERE organization_uuid = bucket.organization_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, organization_uuid, name
+        FROM brands
+        WHERE organization_uuid = bucket.organization_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, organization_uuid, name, description
+        FROM categories
+        WHERE organization_uuid = bucket.organization_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, organization_uuid, code, name, description, unit_price,
+               category_uuid, brand_uuid, status, base_unit,
+               product_type, min_stock
+        FROM products
+        WHERE organization_uuid = bucket.organization_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, organization_uuid, product_uuid, packaging_type, conversion_factor,
+               base_unit, label, for_purchase, for_sale, unit_price, sort_order
+        FROM product_packagings
+        WHERE organization_uuid = bucket.organization_uuid AND deleted_at IS NULL
+
+  # Each user syncs only their own profile row and its branch assignments.
+  user_profile:
+    parameters: SELECT request.user_id() AS profile_id
+    data:
+      - SELECT uuid AS id, organization_uuid, branch_uuid, role, full_name
+        FROM profiles
+        WHERE uuid = bucket.profile_id
+      - SELECT profile_uuid || ':' || branch_uuid AS id, profile_uuid, branch_uuid
+        FROM profile_branches
+        WHERE profile_uuid = bucket.profile_id
+
+  # Branch partition. The parameter query reads profile_branches (single table,
+  # no JOIN) and returns ONE row per assigned branch, so a seller gets one bucket
+  # and an owner over three stores gets three. SQLite of branch 1 never contains
+  # branch 2 data.
+  by_branch:
+    parameters: >
+      SELECT branch_uuid
+      FROM profile_branches
+      WHERE profile_uuid = request.user_id()
+    data:
+      - SELECT uuid AS id, branch_uuid, name
+        FROM warehouses
+        WHERE branch_uuid = bucket.branch_uuid AND deleted_at IS NULL
+      - SELECT uuid AS id, product_uuid, branch_uuid, warehouse_uuid, batch_number,
                expiry_date, unit_cost
         FROM batches
         WHERE branch_uuid = bucket.branch_uuid AND deleted_at IS NULL
@@ -48,7 +82,7 @@ bucket_definitions:
         FROM sales
         WHERE branch_uuid = bucket.branch_uuid
       - SELECT uuid AS id, sale_uuid, batch_uuid, branch_uuid,
-               quantity, unit_price
+               quantity, unit_price, line_total, packaging_uuid
         FROM sale_items
         WHERE branch_uuid = bucket.branch_uuid
       - SELECT uuid AS id, batch_uuid, branch_uuid, days_remaining,

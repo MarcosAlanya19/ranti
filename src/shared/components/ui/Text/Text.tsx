@@ -1,4 +1,4 @@
-import type { ElementType, ReactNode } from 'react';
+import type { AriaRole, ElementType, ReactNode } from 'react';
 
 type TextVariant = 'heading' | 'subheading' | 'body' | 'label' | 'error';
 type TextElement = 'h1' | 'h2' | 'p' | 'span' | 'label';
@@ -9,6 +9,9 @@ interface TextProps {
   className?: string;
   id?: string;
   htmlFor?: string;
+  // Lets the "error" variant be announced via role="alert" — Text has no
+  // opinion on aria semantics otherwise, it's the caller's call when needed.
+  role?: AriaRole;
   children: ReactNode;
 }
 

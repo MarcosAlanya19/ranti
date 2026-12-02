@@ -34,6 +34,9 @@ vi.mock('@/features/alerts/hooks', () => ({
 }));
 
 vi.mock('@powersync/react', () => ({
+  // FailedUploadsWarning reads the local-only failed_uploads table; zero rows
+  // is the normal state these suites assert against.
+  useQuery: () => ({ data: [{ failed_count: 0 }], isLoading: false }),
   useStatus: () => ({
     connected: true,
     dataFlowStatus: { uploading: false, downloading: false },

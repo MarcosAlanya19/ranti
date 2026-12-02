@@ -57,6 +57,14 @@
   --color-warning: #d97706;
   --color-danger: #dc2626;
 
+  /* Text-on-tint variants. --color-success (3.29:1) and --color-warning
+     (3.31:1) fail WCAG AA for the 12px labels inside 10%-tinted badges; these
+     hit 5.00:1 and 4.82:1. Use them for badge/label TEXT, and the plain
+     tokens above for dots, bars, and icons (graphics need only 3:1).
+     --color-danger already passes at 5.20:1, so it has no -strong variant. */
+  --color-success-strong: #15803d;
+  --color-warning-strong: #b45309;
+
   /* Menu/backdrop entrance animations. Keyframes defined below; pair each with
      motion-reduce:animate-none at the call site so reduced-motion users opt out. */
   --animate-dropdown-in: dropdown-in 150ms ease-out;
@@ -155,4 +163,9 @@
   --color-success: #4ade80;
   --color-warning: #fbbf24;
   --color-danger: #f87171;
+
+  /* Already light-on-dark here, so the -strong variants stay identical to
+     their base tokens rather than darkening (which would reduce contrast). */
+  --color-success-strong: #4ade80;
+  --color-warning-strong: #fbbf24;
 }

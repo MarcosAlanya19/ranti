@@ -6,7 +6,8 @@ import type { PurchaseEntryFormValues } from '@/features/inventory/domain';
 import { usePurchaseEntry } from '@/features/inventory/hooks';
 import type { Product } from '@/features/inventory/repository';
 import { Form, SelectField, TextField } from '@/shared/components/form';
-import { Button } from '@/shared/components/ui';
+import { Button, Text } from '@/shared/components/ui';
+import { unitLabel } from '@/shared/units';
 import { ProductPicker } from '../ProductPicker';
 
 const DEFAULT_VALUES: PurchaseEntryFormValues = {
@@ -43,8 +44,10 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
   }
 
   async function onSubmit(values: PurchaseEntryFormValues) {
+    if (!selectedProduct) return;
+
     const result = await submit(values);
-    if (result === undefined) return;
+    if (!result.ok) return;
     setSelectedProduct(null);
     form.reset(DEFAULT_VALUES);
     onSaved?.();
@@ -96,7 +99,23 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
         </>
       )}
 
-      <TextField name="quantity" label="Cantidad" type="number" rules={{ valueAsNumber: true }} />
+      <div className="flex items-end gap-2">
+        <div className="flex-1">
+          <TextField
+            name="quantity"
+            label="Cantidad"
+            type="number"
+            rules={{ valueAsNumber: true }}
+            trailing={
+              selectedProduct ? (
+                <Text as="span" variant="label" className="text-text-3">
+                  {unitLabel(selectedProduct.baseUnit)}
+                </Text>
+              ) : undefined
+            }
+          />
+        </div>
+      </div>
 
       <Button type="submit" disabled={!formState.isValid} isLoading={isLoading} fullWidth>
         Registrar entrada

@@ -61,7 +61,7 @@ describe('PhysicalCountView', () => {
   });
 
   it('saves the audit snapshot and notifies onSaved on success', async () => {
-    const saveAudit = vi.fn().mockResolvedValue({ uuid: 'audit-1' });
+    const saveAudit = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     const onSaved = vi.fn();
     mockUsePhysicalCount.mockReturnValue(
       baseHook({
@@ -88,8 +88,8 @@ describe('PhysicalCountView', () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
-  it('does not call onSaved when saveAudit fails (returns undefined)', async () => {
-    const saveAudit = vi.fn().mockResolvedValue(undefined);
+  it('does not call onSaved when saveAudit fails (returns { ok: false })', async () => {
+    const saveAudit = vi.fn().mockResolvedValue({ ok: false, error: new Error('save failed') });
     const onSaved = vi.fn();
     mockUsePhysicalCount.mockReturnValue(
       baseHook({

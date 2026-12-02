@@ -60,14 +60,14 @@ export function CategoriesPage() {
     const result = editingCategory
       ? await updateCategory(editingCategory.uuid, values)
       : await createCategory(values);
-    if (result === undefined) return;
+    if (!result.ok) return;
     closeModal();
   }
 
   async function confirmDelete() {
     if (!deletingCategory) return;
     const result = await deleteCategory(deletingCategory.uuid);
-    if (result === undefined) return;
+    if (!result.ok) return;
     setDeletingCategory(null);
   }
 

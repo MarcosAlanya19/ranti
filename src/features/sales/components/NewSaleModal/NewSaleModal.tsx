@@ -1,17 +1,13 @@
 import { useState } from 'react';
 import { CartIcon, MinusIcon, PlusIcon, TrashIcon } from '@/app/icons';
 import { useCategories } from '@/features/categories/hooks';
-import {
-  LOW_STOCK_THRESHOLD,
-  SALE_STATUS,
-  usePosProducts,
-  type useSale,
-} from '@/features/sales/hooks';
+import { SALE_STATUS, usePosProducts, type useSale } from '@/features/sales/hooks';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { Modal } from '@/shared/components/Modal';
 import { SearchField } from '@/shared/components/SearchField';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { Button, IconButton, Text } from '@/shared/components/ui';
+import { LOW_STOCK_THRESHOLD } from '@/shared/constants';
 import { formatPEN, multiplyMoney } from '@/shared/money';
 import { SaleTicket } from '../SaleTicket';
 import { ElapsedTimer } from './ElapsedTimer';
@@ -130,9 +126,6 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                             <div className="flex min-w-0 flex-col">
                               <Text as="span" variant="body" className="truncate">
                                 {product.name}
-                              </Text>
-                              <Text as="span" variant="label" className="font-normal text-text-3">
-                                {product.presentation ?? '—'}
                               </Text>
                             </div>
                             <IconButton

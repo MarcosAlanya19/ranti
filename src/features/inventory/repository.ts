@@ -3,6 +3,7 @@ import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import type { MovementType } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
 import { multiplyMoney } from '@/shared/money';
+import { toBaseUnit, type BaseUnit } from '@/shared/units';
 import type { AuditSnapshot, InventoryMovementInput, NewBatch } from './domain';
 
 // Only module in this feature allowed to import lib/ — see docs/DESIGN_NOTES.md
@@ -14,6 +15,7 @@ export interface ProductRow {
   name: string;
   description: string | null;
   unit_price: number;
+  base_unit: string;
 }
 
 export interface Product {
@@ -22,23 +24,26 @@ export interface Product {
   name: string;
   description: string | null;
   unitPrice: number;
+  baseUnit: BaseUnit;
 }
 
 const MIN_SEARCH_TERM_LENGTH = 2;
 const SEARCH_RESULTS_LIMIT = 20;
 
+const PRODUCT_COLUMNS = 'id, code, name, description, unit_price, base_unit';
+
 export function searchProductsQuery(term: string): { sql: string; parameters: string[] } {
   const trimmed = term.trim();
   if (trimmed.length < MIN_SEARCH_TERM_LENGTH) {
     return {
-      sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE 0`,
+      sql: `SELECT ${PRODUCT_COLUMNS} FROM ${TABLES.PRODUCTS} WHERE 0`,
       parameters: [],
     };
   }
   const pattern = `%${trimmed}%`;
   return {
     sql:
-      `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} ` +
+      `SELECT ${PRODUCT_COLUMNS} FROM ${TABLES.PRODUCTS} ` +
       `WHERE name LIKE ? OR code LIKE ? ORDER BY name ASC LIMIT ${SEARCH_RESULTS_LIMIT}`,
     parameters: [pattern, pattern],
   };
@@ -51,6 +56,7 @@ export function mapProductRow(row: ProductRow): Product {
     name: row.name,
     description: row.description,
     unitPrice: row.unit_price,
+    baseUnit: toBaseUnit(row.base_unit),
   };
 }
 
@@ -75,12 +81,12 @@ export function mapProductsCountRow(row: ProductsCountRow): number {
 export function productByUuidQuery(productUuid: string): { sql: string; parameters: string[] } {
   if (!productUuid) {
     return {
-      sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE 0`,
+      sql: `SELECT ${PRODUCT_COLUMNS} FROM ${TABLES.PRODUCTS} WHERE 0`,
       parameters: [],
     };
   }
   return {
-    sql: `SELECT id, code, name, description, unit_price FROM ${TABLES.PRODUCTS} WHERE id = ?`,
+    sql: `SELECT ${PRODUCT_COLUMNS} FROM ${TABLES.PRODUCTS} WHERE id = ?`,
     parameters: [productUuid],
   };
 }
@@ -168,7 +174,7 @@ interface StockOverviewRow {
   batch_uuid: string;
   product_name: string;
   product_code: string;
-  presentation: string | null;
+  base_unit: string;
   batch_number: string;
   expiry_date: string;
   stock: number;
@@ -180,7 +186,7 @@ export interface StockOverviewLine {
   batchUuid: string;
   productName: string;
   productCode: string;
-  presentation: string | null;
+  baseUnit: BaseUnit;
   batchNumber: string;
   expiryDate: string;
   stock: number;
@@ -207,7 +213,7 @@ export function stockOverviewQuery({
 
   return {
     sql: `SELECT b.id AS batch_uuid, p.name AS product_name, p.code AS product_code,
-                 p.presentation AS presentation, b.batch_number AS batch_number,
+                 p.base_unit AS base_unit, b.batch_number AS batch_number,
                  b.expiry_date AS expiry_date, COALESCE(SUM(m.quantity), 0) AS stock,
                  ea.id AS alert_uuid, ea.acknowledged AS alert_acknowledged
           FROM ${TABLES.BATCHES} b
@@ -216,7 +222,7 @@ export function stockOverviewQuery({
           LEFT JOIN ${TABLES.EXPIRY_ALERTS} ea ON ea.batch_uuid = b.id AND ea.branch_uuid = b.branch_uuid
           WHERE b.branch_uuid = ? AND p.deleted_at IS NULL
           ${hasSearch ? 'AND (p.name LIKE ? OR p.code LIKE ?)' : ''}
-          GROUP BY b.id, p.name, p.code, p.presentation, b.batch_number, b.expiry_date,
+          GROUP BY b.id, p.name, p.code, p.base_unit, b.batch_number, b.expiry_date,
                    ea.id, ea.acknowledged
           ORDER BY b.expiry_date ASC`,
     parameters: hasSearch ? [branchUuid, pattern, pattern] : [branchUuid],
@@ -228,7 +234,7 @@ export function mapStockOverviewRow(row: StockOverviewRow): StockOverviewLine {
     batchUuid: row.batch_uuid,
     productName: row.product_name,
     productCode: row.product_code,
-    presentation: row.presentation,
+    baseUnit: toBaseUnit(row.base_unit),
     batchNumber: row.batch_number,
     expiryDate: row.expiry_date,
     stock: row.stock,
@@ -242,21 +248,44 @@ export interface CreatePurchaseEntryInput {
   movement: InventoryMovementInput;
 }
 
+// batches.warehouse_uuid is NOT NULL with no default since 013_catalog_model.sql.
+// Resolved here instead of asked in the form: today every branch has exactly one
+// warehouse, so it is a question with a single answer. Throwing when none is found
+// is deliberate — inserting without it succeeds locally and is then DISCARDED by
+// the upload connector's fatal-error path, losing the entry with no user-visible
+// trace. A loud failure is strictly better than a silent one.
+async function branchWarehouseUuid(branchUuid: string): Promise<string> {
+  const rows = await getPowerSync().getAll<{ id: string }>(
+    `SELECT id FROM ${TABLES.WAREHOUSES}
+     WHERE branch_uuid = ? AND deleted_at IS NULL
+     ORDER BY name ASC LIMIT 1`,
+    [branchUuid],
+  );
+  const warehouseUuid = rows[0]?.id;
+  if (!warehouseUuid) {
+    throw new Error(`No hay un almacén registrado para esta sede (${branchUuid}).`);
+  }
+  return warehouseUuid;
+}
+
 // batch === null is the existing-batch variant: movement only, no batch insert.
 export async function createPurchaseEntry({
   batch,
   movement,
 }: CreatePurchaseEntryInput): Promise<void> {
   const db = getPowerSync();
+  const warehouseUuid = batch ? await branchWarehouseUuid(batch.branchUuid) : null;
   await db.writeTransaction(async (tx) => {
     if (batch) {
       await tx.execute(
-        `INSERT INTO ${TABLES.BATCHES} (id, product_uuid, branch_uuid, batch_number, expiry_date, unit_cost)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO ${TABLES.BATCHES}
+           (id, product_uuid, branch_uuid, warehouse_uuid, batch_number, expiry_date, unit_cost)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           batch.uuid,
           batch.productUuid,
           batch.branchUuid,
+          warehouseUuid,
           batch.batchNumber,
           batch.expiryDate,
           batch.unitCost,
@@ -418,6 +447,7 @@ interface PurchaseEntryRow {
   batch_number: string;
   quantity: number;
   unit_cost: number;
+  base_unit: string;
 }
 
 export interface PurchaseEntryHistoryLine {
@@ -428,12 +458,14 @@ export interface PurchaseEntryHistoryLine {
   quantity: number;
   unitCost: number;
   total: number;
+  baseUnit: BaseUnit;
 }
 
 export function purchaseEntriesQuery(branchUuid: string): { sql: string; parameters: string[] } {
   return {
     sql: `SELECT m.id AS id, m.created_at AS created_at, p.name AS product_name,
-                 b.batch_number AS batch_number, m.quantity AS quantity, b.unit_cost AS unit_cost
+                 b.batch_number AS batch_number, m.quantity AS quantity, b.unit_cost AS unit_cost,
+                 p.base_unit AS base_unit
           FROM ${TABLES.INVENTORY_MOVEMENTS} m
           JOIN ${TABLES.BATCHES} b ON b.id = m.batch_uuid
           JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
@@ -452,6 +484,7 @@ export function mapPurchaseEntryRow(row: PurchaseEntryRow): PurchaseEntryHistory
     quantity: row.quantity,
     unitCost: row.unit_cost,
     total: multiplyMoney(row.unit_cost, row.quantity),
+    baseUnit: toBaseUnit(row.base_unit),
   };
 }
 
@@ -462,6 +495,7 @@ interface AdjustmentRow {
   batch_number: string;
   movement_type: string;
   quantity: number;
+  base_unit: string;
 }
 
 export interface AdjustmentHistoryLine {
@@ -471,12 +505,14 @@ export interface AdjustmentHistoryLine {
   batchNumber: string;
   movementType: typeof MOVEMENT_TYPES.Adjustment | typeof MOVEMENT_TYPES.Shrinkage;
   quantity: number;
+  baseUnit: BaseUnit;
 }
 
 export function adjustmentsQuery(branchUuid: string): { sql: string; parameters: string[] } {
   return {
     sql: `SELECT m.id AS id, m.created_at AS created_at, p.name AS product_name,
-                 b.batch_number AS batch_number, m.movement_type AS movement_type, m.quantity AS quantity
+                 b.batch_number AS batch_number, m.movement_type AS movement_type,
+                 m.quantity AS quantity, p.base_unit AS base_unit
           FROM ${TABLES.INVENTORY_MOVEMENTS} m
           JOIN ${TABLES.BATCHES} b ON b.id = m.batch_uuid
           JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
@@ -494,5 +530,6 @@ export function mapAdjustmentRow(row: AdjustmentRow): AdjustmentHistoryLine {
     batchNumber: row.batch_number,
     movementType: row.movement_type as AdjustmentHistoryLine['movementType'],
     quantity: row.quantity,
+    baseUnit: toBaseUnit(row.base_unit),
   };
 }

@@ -7,9 +7,41 @@ import { ProductsPage } from '../components/ProductsPage';
 const mockUseProducts = vi.fn();
 const mockUseCategoryOptions = vi.fn();
 
+// ProductPanel's read hook (useProductPackagings) needs a stub since this
+// file never provides a real PowerSync context; ProductForm's own
+// usePackagingDraftEditor is likewise stubbed inert (row-editing behavior is
+// covered by ProductForm.test.tsx, unmocked) since this file only cares about
+// page-level wiring: which dialog opens, what each row action does.
 vi.mock('@/features/products/hooks', () => ({
   useProducts: () => mockUseProducts(),
   useCategoryOptions: () => mockUseCategoryOptions(),
+  usePackagingTypeOptions: () => [],
+  useProductPackagings: () => ({ rows: [], isLoading: false }),
+  toDraftRow: (row: { uuid: string; packagingType: string; conversionFactor: number }) => ({
+    id: row.uuid,
+    isNew: false,
+    removed: false,
+    packagingType: row.packagingType,
+    factorInput: row.conversionFactor,
+    composedFrom: 'direct',
+    forPurchase: true,
+    forSale: true,
+    unitPrice: null,
+  }),
+  usePackagingDraftEditor: () => ({
+    rows: [],
+    errors: {},
+    hasBlockingErrors: false,
+    addRow: vi.fn(),
+    removeRow: vi.fn(),
+    updateRow: vi.fn(),
+    handleFactorChange: vi.fn(),
+    handlePriceChange: vi.fn(),
+    resolvedFactor: () => null,
+    displayPrice: () => null,
+    toUpsertRows: () => [],
+    removedIds: [],
+  }),
 }));
 
 const PRODUCT = {
@@ -17,11 +49,13 @@ const PRODUCT = {
   code: 'C1',
   name: 'Paracetamol',
   description: null,
-  presentation: 'Caja x 100',
   unitPrice: 12.5,
   categoryUuid: 'cat1',
   categoryName: 'Analgésicos',
   status: 'active',
+  baseUnit: 'unidad',
+  productType: 'good',
+  minStock: null,
   stock: 42,
 };
 
@@ -37,9 +71,9 @@ function baseHook(overrides: Record<string, unknown> = {}) {
     setPage: vi.fn(),
     pageCount: 1,
     totalCount: 0,
-    createProduct: vi.fn().mockResolvedValue(undefined),
-    updateProduct: vi.fn().mockResolvedValue(undefined),
-    setProductStatus: vi.fn().mockResolvedValue(undefined),
+    createProduct: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+    updateProduct: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+    setProductStatus: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
     isCreating: false,
     isUpdating: false,
     isTogglingStatus: false,
@@ -56,7 +90,7 @@ describe('ProductsPage', () => {
     mockUseProducts.mockReturnValue(baseHook());
     render(<ProductsPage />);
     expect(screen.getByText('Catálogo y precios de venta')).toBeInTheDocument();
-    expect(screen.getByText('Todavía no se registraron productos.')).toBeInTheDocument();
+    expect(screen.getByText('Todavía no hay productos')).toBeInTheDocument();
   });
 
   it('renders a row per product with its category name, price and stock', () => {
@@ -67,7 +101,7 @@ describe('ProductsPage', () => {
     expect(within(table).getByText('Paracetamol')).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'Analgésicos' })).toBeInTheDocument();
     expect(within(table).getByText('S/ 12.50')).toBeInTheDocument();
-    expect(within(table).getByText('42')).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: '42 unidades' })).toBeInTheDocument();
     expect(within(table).getByText('Activo')).toBeInTheDocument();
   });
 
@@ -112,7 +146,7 @@ describe('ProductsPage', () => {
   });
 
   it('opens a confirm dialog and calls setProductStatus when "Desactivar" is confirmed', async () => {
-    const setProductStatus = vi.fn().mockResolvedValue(undefined);
+    const setProductStatus = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], setProductStatus }));
     const user = userEvent.setup();
     render(<ProductsPage />);
@@ -126,7 +160,7 @@ describe('ProductsPage', () => {
   });
 
   it('does not call setProductStatus when the deactivate confirm dialog is cancelled', async () => {
-    const setProductStatus = vi.fn().mockResolvedValue(undefined);
+    const setProductStatus = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], setProductStatus }));
     const user = userEvent.setup();
     render(<ProductsPage />);
@@ -138,7 +172,7 @@ describe('ProductsPage', () => {
   });
 
   it('activates a product immediately, without a confirm dialog', async () => {
-    const setProductStatus = vi.fn().mockResolvedValue(undefined);
+    const setProductStatus = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     const inactiveProduct = { ...PRODUCT, status: 'inactive' };
     mockUseProducts.mockReturnValue(baseHook({ products: [inactiveProduct], setProductStatus }));
     const user = userEvent.setup();
@@ -176,5 +210,36 @@ describe('ProductsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Siguiente' }));
 
     expect(setPage).toHaveBeenCalledWith(3);
+  });
+
+  it('creates a product with no presentations exactly as before — packagings arrive as an empty array', async () => {
+    const createProduct = vi.fn().mockResolvedValue({ ok: true, value: undefined });
+    mockUseProducts.mockReturnValue(baseHook({ createProduct }));
+    const user = userEvent.setup();
+    render(<ProductsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Nuevo producto' }));
+    await user.type(screen.getByLabelText('Nombre'), 'Ibuprofeno');
+    await user.type(screen.getByLabelText('Código'), 'C2');
+    await user.click(screen.getByRole('button', { name: 'Crear producto' }));
+
+    expect(createProduct).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Ibuprofeno', code: 'C2' }),
+      [],
+    );
+  });
+
+  it('opens the SAME product panel from the row\'s "Presentaciones" shortcut as "Editar" does', async () => {
+    mockUseProducts.mockReturnValue(baseHook({ products: [PRODUCT], totalCount: 1 }));
+    const user = userEvent.setup();
+    render(<ProductsPage />);
+
+    await user.click(screen.getByRole('button', { name: 'Presentaciones de Paracetamol' }));
+
+    // One surface for both: no separate "Presentaciones de …" dialog anymore —
+    // the shortcut lands on the exact same edit panel "Editar" opens.
+    expect(screen.getByRole('dialog', { name: 'Editar producto' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Paracetamol')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Presentaciones de/ })).not.toBeInTheDocument();
   });
 });

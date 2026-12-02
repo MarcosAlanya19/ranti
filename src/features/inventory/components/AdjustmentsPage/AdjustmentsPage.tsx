@@ -8,6 +8,7 @@ import { Table } from '@/shared/components/Table';
 import { Button } from '@/shared/components/ui';
 import { MOVEMENT_TYPES } from '@/shared/constants';
 import { formatDateTime } from '@/shared/datetime';
+import { formatSignedQuantity } from '@/shared/units';
 import { AdjustmentForm } from '../AdjustmentForm';
 
 const TYPE_LABEL: Record<AdjustmentHistoryLine['movementType'], string> = {
@@ -63,7 +64,7 @@ export function AdjustmentsPage() {
               header: 'Cantidad',
               render: (entry) => (
                 <span className={`font-medium ${entry.quantity < 0 ? 'text-danger' : 'text-success'}`}>
-                  {entry.quantity > 0 ? `+${entry.quantity}` : entry.quantity}
+                  {formatSignedQuantity(entry.quantity, entry.baseUnit)}
                 </span>
               ),
             },

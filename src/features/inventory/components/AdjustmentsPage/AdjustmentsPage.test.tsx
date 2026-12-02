@@ -22,6 +22,7 @@ const SHRINKAGE = {
   batchNumber: 'L-2',
   movementType: 'shrinkage',
   quantity: -3,
+  baseUnit: 'unidad',
 };
 
 const ADJUSTMENT = {
@@ -31,6 +32,7 @@ const ADJUSTMENT = {
   batchNumber: 'L-3',
   movementType: 'adjustment',
   quantity: 5,
+  baseUnit: 'unidad',
 };
 
 describe('AdjustmentsPage', () => {
@@ -58,7 +60,7 @@ describe('AdjustmentsPage', () => {
     expect(screen.getByText('Ibuprofeno')).toBeInTheDocument();
     const badge = screen.getByText('Merma');
     expect(badge.className).toContain('bg-danger/10');
-    const quantity = screen.getByText('-3');
+    const quantity = screen.getByText('-3 unidades');
     expect(quantity.className).toContain('text-danger');
   });
 
@@ -69,7 +71,7 @@ describe('AdjustmentsPage', () => {
 
     const badge = screen.getByText('Ajuste');
     expect(badge.className).toContain('bg-warning/10');
-    const quantity = screen.getByText('+5');
+    const quantity = screen.getByText('+5 unidades');
     expect(quantity.className).toContain('text-success');
   });
 

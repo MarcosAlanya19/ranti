@@ -29,6 +29,16 @@ describe('profileNameSchema', () => {
       expect(result.error.issues[0].message).toBe('El nombre no puede superar los 80 caracteres');
     }
   });
+
+  // Same LENGTH-only hole as products.code — whitespace alone used to satisfy
+  // .min(1) before the .trim() was added.
+  it('rejects a whitespace-only name', () => {
+    const result = profileNameSchema.safeParse({ fullName: '   ' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0].message).toBe('El nombre es obligatorio');
+    }
+  });
 });
 
 describe('emailChangeSchema', () => {

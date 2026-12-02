@@ -27,6 +27,7 @@ export function assertKnownTable(table: string): SupabaseTableName {
 // and PostgREST rejects JSON numbers for them — coerce on upload.
 const BOOLEAN_COLUMNS: Readonly<Partial<Record<SupabaseTableName, readonly string[]>>> = {
   [TABLES.EXPIRY_ALERTS]: ['acknowledged'],
+  [TABLES.PRODUCT_PACKAGINGS]: ['for_purchase', 'for_sale'],
 };
 
 function coerceBooleanColumns(table: SupabaseTableName, data: Record<string, unknown>): Record<string, unknown> {
@@ -82,8 +83,16 @@ export function toUploadOperation(entry: UploadCrudEntry): UploadOperation {
 
 // 23505 on retry = row already applied, treat as success. Class 22/23
 // (other) and 42501 (RLS) are permanent — never retry.
+//
+// PGRST204/205 (unknown column / unknown table) are PostgREST codes, not
+// Postgres ones, and are just as permanent: the same payload against the same
+// schema can never succeed. Treating them as retryable once wedged a queued
+// transaction at the head of the FIFO upload queue, silently blocking every
+// later write while the UI still showed "Sincronizando…". Discarding is the
+// lesser evil — a client writing columns the server does not have is already
+// running code that no longer matches its database.
 const DUPLICATE_KEY_CODE = '23505';
-const FATAL_CODE_PATTERNS = [/^22\d{3}$/, /^23\d{3}$/, /^42501$/];
+const FATAL_CODE_PATTERNS = [/^22\d{3}$/, /^23\d{3}$/, /^42501$/, /^PGRST20[45]$/];
 
 export function isDuplicateKeyError(code: string | null | undefined): boolean {
   return code === DUPLICATE_KEY_CODE;

@@ -8,6 +8,7 @@ import { BRANDING } from '@/shared/branding';
 import { Button, Logo, Text } from '@/shared/components/ui';
 import { ROLES, ROUTES } from '@/shared/constants';
 import { useIsDesktop, useTheme } from '@/shared/hooks';
+import { FailedUploadsWarning } from './FailedUploadsWarning';
 import {
   ArrowDownTrayIcon,
   BellIcon,
@@ -320,6 +321,7 @@ export function AppLayout() {
               )}
             </div>
 
+            <FailedUploadsWarning />
             <StoragePersistenceWarning />
             <SyncStatus />
 

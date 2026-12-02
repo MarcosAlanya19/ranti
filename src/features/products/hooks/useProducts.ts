@@ -16,7 +16,7 @@ import {
   softDeleteProduct as softDeleteProductInRepository,
   updateProduct as updateProductInRepository,
 } from '../repository';
-import type { Product } from '../repository';
+import type { PackagingUpsertRow, Product } from '../repository';
 
 export interface ProductWithStock extends Product {
   stock: number;
@@ -72,13 +72,24 @@ export function useProducts() {
   const totalCount = countData[0] ? mapProductsCountRow(countData[0]) : 0;
   const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  async function create(values: ProductFormValues) {
-    await createProductInRepository(values);
+  // packagings comes from ProductForm's own draft editor
+  // (usePackagingDraftEditor) — empty for most products, which is why it
+  // defaults to [] rather than being a required argument at every call site.
+  async function create(values: ProductFormValues, packagings: PackagingUpsertRow[] = []) {
+    await createProductInRepository(values, packagings);
     notify.success('Producto creado correctamente.');
   }
 
-  async function update(uuid: string, values: ProductFormValues) {
-    await updateProductInRepository(uuid, values);
+  // packagings/removedIds are the SAME draft editor's output, resolved for an
+  // UPDATE instead of an INSERT-only product — updateProduct now folds both
+  // into the ONE writeTransaction alongside the product row itself.
+  async function update(
+    uuid: string,
+    values: ProductFormValues,
+    packagings: PackagingUpsertRow[] = [],
+    removedIds: string[] = [],
+  ) {
+    await updateProductInRepository(uuid, values, packagings, removedIds);
     notify.success('Producto actualizado correctamente.');
   }
 

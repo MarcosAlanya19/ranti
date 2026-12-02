@@ -29,12 +29,20 @@ export function SyncStatus() {
     );
   }
 
+  // The timestamp moves to the tooltip: while connected and idle it reads as
+  // "now", so showing it spends topbar space on a value that never surprises.
   return (
-    <div className="flex items-center gap-2">
+    <div
+      className="flex items-center gap-2"
+      title={
+        status.lastSyncedAt
+          ? `Última sincronización: ${formatDateTime(status.lastSyncedAt.toISOString())}`
+          : undefined
+      }
+    >
       <span className={`${DOT_CLASSES} bg-success`} />
       <Text as="span" variant="label" className="text-success!">
         Sincronizado
-        {status.lastSyncedAt && ` · ${formatDateTime(status.lastSyncedAt.toISOString())}`}
       </Text>
     </div>
   );

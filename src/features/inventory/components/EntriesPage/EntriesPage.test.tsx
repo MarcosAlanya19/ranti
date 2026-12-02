@@ -23,6 +23,7 @@ const ENTRY = {
   quantity: 60,
   unitCost: 5,
   total: 300,
+  baseUnit: 'unidad',
 };
 
 describe('EntriesPage', () => {
@@ -49,7 +50,7 @@ describe('EntriesPage', () => {
 
     expect(screen.getByText('Paracetamol')).toBeInTheDocument();
     expect(screen.getByText('L-1')).toBeInTheDocument();
-    expect(screen.getByText('+60')).toBeInTheDocument();
+    expect(screen.getByText('+60 unidades')).toBeInTheDocument();
     expect(screen.getByText('S/ 5.00')).toBeInTheDocument();
     expect(screen.getByText('S/ 300.00')).toBeInTheDocument();
   });

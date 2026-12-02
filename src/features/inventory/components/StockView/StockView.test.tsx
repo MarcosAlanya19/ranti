@@ -30,7 +30,7 @@ const DANGER_ROW = {
   batch_uuid: 'b1',
   product_name: 'Paracetamol',
   product_code: 'C1',
-  presentation: '500mg',
+  base_unit: 'unidad',
   batch_number: 'L1',
   expiry_date: '2026-07-20',
   stock: 5,
@@ -122,7 +122,7 @@ describe('StockView', () => {
 
     renderView();
 
-    expect(screen.getByText('0').className).toContain('text-danger');
+    expect(screen.getByText('0 unidades').className).toContain('text-danger');
   });
 
   it('shows a Pendiente badge in the Alerta column for a batch with an unacknowledged alert', () => {

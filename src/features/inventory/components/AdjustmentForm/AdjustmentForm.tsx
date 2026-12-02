@@ -6,8 +6,9 @@ import type { AdjustmentFormValues, ShrinkageFormValues } from '@/features/inven
 import { useAdjustment } from '@/features/inventory/hooks';
 import type { Product } from '@/features/inventory/repository';
 import { Form, SelectField, TextField } from '@/shared/components/form';
-import { Button } from '@/shared/components/ui';
+import { Button, Text } from '@/shared/components/ui';
 import { MOVEMENT_TYPES } from '@/shared/constants';
+import { unitLabel } from '@/shared/units';
 import { ProductPicker } from '../ProductPicker';
 
 type AdjustmentType = typeof MOVEMENT_TYPES.Adjustment | typeof MOVEMENT_TYPES.Shrinkage;
@@ -52,7 +53,7 @@ export function AdjustmentForm({ onSaved }: AdjustmentFormProps) {
 
   async function onSubmit(values: AdjustmentFormState) {
     const result = await submit({ batchUuid: values.batchUuid, quantity: values.quantity });
-    if (result === undefined) return;
+    if (!result.ok) return;
     setSelectedProduct(null);
     form.reset(DEFAULT_VALUES);
     onSaved?.();
@@ -91,6 +92,13 @@ export function AdjustmentForm({ onSaved }: AdjustmentFormProps) {
         label={movementType === MOVEMENT_TYPES.Shrinkage ? 'Cantidad mermada' : 'Cantidad de ajuste (+/-)'}
         type="number"
         rules={{ valueAsNumber: true }}
+        trailing={
+          selectedProduct && (
+            <Text as="span" variant="label" className="text-text-3">
+              {unitLabel(selectedProduct.baseUnit)}
+            </Text>
+          )
+        }
       />
 
       <Button type="submit" disabled={!formState.isValid} isLoading={isLoading} fullWidth>

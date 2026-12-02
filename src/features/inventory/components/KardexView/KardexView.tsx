@@ -10,6 +10,7 @@ import { MOVEMENT_TYPES } from '@/shared/constants';
 import type { MovementType } from '@/shared/constants';
 import { formatDate } from '@/shared/datetime';
 import { useSearchParamState } from '@/shared/hooks';
+import { BASE_UNITS, unitLabel } from '@/shared/units';
 import { ProductPicker } from '../ProductPicker';
 
 type KardexRowWithTotal = KardexEntry & { runningTotal: number };
@@ -59,6 +60,7 @@ export function KardexView() {
   const { data: productData } = useQuery(productSql, productParameters);
   const resolvedProduct = productData.map(mapProductRow)[0] ?? null;
   const displayProduct = selectedProduct ?? resolvedProduct;
+  const unit = unitLabel(displayProduct?.baseUnit ?? BASE_UNITS.Unidad);
 
   return (
     <div className="flex flex-col gap-4">
@@ -89,10 +91,10 @@ export function KardexView() {
               { key: 'batchNumber', header: 'Lote' },
               {
                 key: 'quantity',
-                header: 'Cantidad',
+                header: `Cantidad (${unit})`,
                 render: (entry) => (entry.quantity > 0 ? `+${entry.quantity}` : entry.quantity),
               },
-              { key: 'runningTotal', header: 'Saldo' },
+              { key: 'runningTotal', header: `Saldo (${unit})` },
             ]}
             rows={entries}
             getRowKey={(entry) => entry.uuid}

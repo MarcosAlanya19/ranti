@@ -5,6 +5,7 @@ import type {
   PowerSyncCredentials,
 } from '@powersync/web';
 import { supabase } from '@/lib/supabase';
+import { TABLES } from './tables';
 import {
   isDuplicateKeyError,
   isFatalPostgrestError,
@@ -23,6 +24,34 @@ class FatalUploadError extends Error {
     super(message, { cause });
     this.name = 'FatalUploadError';
   }
+}
+
+
+interface PostgrestLikeError {
+  code?: string | null;
+  message?: string | null;
+}
+
+async function recordDiscardedTransaction(
+  database: AbstractPowerSyncDatabase,
+  transaction: { crud: CrudEntry[] },
+  error: FatalUploadError,
+): Promise<void> {
+  const cause = (error.cause ?? {}) as PostgrestLikeError;
+  const first = transaction.crud[0];
+  await database.execute(
+    `INSERT INTO ${TABLES.FAILED_UPLOADS}
+       (id, table_name, op, error_code, error_message, payload, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`,
+    [
+      crypto.randomUUID(),
+      first?.table ?? 'desconocida',
+      first?.op ?? 'desconocida',
+      cause.code ?? null,
+      cause.message ?? error.message,
+      JSON.stringify(transaction.crud.map((entry) => entry.toJSON())),
+    ],
+  );
 }
 
 async function applyOperation(operation: UploadOperation): Promise<void> {
@@ -90,7 +119,15 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       await transaction.complete();
     } catch (error) {
       if (error instanceof FatalUploadError) {
-        console.error('Discarding CRUD transaction after a permanent Postgres error:', error.cause);
+        // Discarding is the lesser evil (retrying forever wedges the whole FIFO
+        // queue), but a discard MUST leave a trace: the row below is what makes
+        // the loss visible instead of silent. Recording is best-effort — if it
+        // throws, completing the transaction still matters more.
+        try {
+          await recordDiscardedTransaction(database, transaction, error);
+        } catch (recordError) {
+          console.error('Could not record the discarded transaction:', recordError);
+        }
         await transaction.complete();
         return;
       }

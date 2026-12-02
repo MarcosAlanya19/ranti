@@ -1,7 +1,6 @@
 import { getPowerSync } from '@/lib/powersync';
 import { TABLES } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
-import { multiplyMoney } from '@/shared/money';
 import type { BatchStock, SaleMovementInput } from './domain';
 
 // Only module in this feature allowed to import lib/ (see docs/DESIGN_NOTES.md).
@@ -13,7 +12,6 @@ const POS_PRODUCT_LIST_LIMIT = 50;
 interface PosProductRow {
   id: string;
   name: string;
-  presentation: string | null;
   unit_price: number;
   stock: number;
 }
@@ -21,7 +19,6 @@ interface PosProductRow {
 export interface PosProduct {
   uuid: string;
   name: string;
-  presentation: string | null;
   unitPrice: number;
   stock: number;
 }
@@ -48,7 +45,7 @@ export function posProductListQuery({ branchUuid, search, categoryUuid }: PosPro
   }
 
   return {
-    sql: `SELECT p.id AS id, p.name AS name, p.presentation AS presentation, p.unit_price AS unit_price,
+    sql: `SELECT p.id AS id, p.name AS name, p.unit_price AS unit_price,
                  COALESCE((
                    SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
                    JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
@@ -66,7 +63,6 @@ export function mapPosProductRow(row: PosProductRow): PosProduct {
   return {
     uuid: row.id,
     name: row.name,
-    presentation: row.presentation,
     unitPrice: row.unit_price,
     stock: row.stock,
   };
@@ -149,6 +145,7 @@ interface SaleItemDetailRow {
   id: string;
   quantity: number;
   unit_price: number;
+  line_total: number;
   product_name: string;
   batch_number: string;
 }
@@ -165,7 +162,7 @@ export interface SaleItemDetail {
 export function saleDetailQuery(saleUuid: string): SqlQuery {
   return {
     sql: `SELECT si.id AS id, si.quantity AS quantity, si.unit_price AS unit_price,
-                 p.name AS product_name, b.batch_number AS batch_number
+                 si.line_total AS line_total, p.name AS product_name, b.batch_number AS batch_number
           FROM ${TABLES.SALE_ITEMS} si
           JOIN ${TABLES.BATCHES} b ON b.id = si.batch_uuid
           JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
@@ -182,7 +179,7 @@ export function mapSaleItemDetailRow(row: SaleItemDetailRow): SaleItemDetail {
     batchNumber: row.batch_number,
     quantity: row.quantity,
     unitPrice: row.unit_price,
-    subtotal: multiplyMoney(row.unit_price, row.quantity),
+    subtotal: row.line_total,
   };
 }
 
@@ -257,6 +254,7 @@ export interface CreateSaleItemInput {
   branchUuid: string;
   quantity: number;
   unitPrice: number;
+  lineTotal: number;
 }
 
 // ONE writeTransaction: sale + sale_items + one inventory_movements row per item.
@@ -282,9 +280,17 @@ export async function createSale(
 
     for (const item of items) {
       await tx.execute(
-        `INSERT INTO ${TABLES.SALE_ITEMS} (id, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [item.uuid, item.saleUuid, item.batchUuid, item.branchUuid, item.quantity, item.unitPrice],
+        `INSERT INTO ${TABLES.SALE_ITEMS} (id, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price, line_total)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.uuid,
+          item.saleUuid,
+          item.batchUuid,
+          item.branchUuid,
+          item.quantity,
+          item.unitPrice,
+          item.lineTotal,
+        ],
       );
     }
 

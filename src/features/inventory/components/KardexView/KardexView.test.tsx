@@ -29,7 +29,14 @@ vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => ({ profile: { uuid: 'user-1', branchUuid: 'branch-1', role: 'seller', fullName: 'Test' } }),
 }));
 
-const PRODUCT_ROW = { id: 'p1', code: 'C1', name: 'Paracetamol', description: null, unit_price: 2.5 };
+const PRODUCT_ROW = {
+  id: 'p1',
+  code: 'C1',
+  name: 'Paracetamol',
+  description: null,
+  unit_price: 2.5,
+  base_unit: 'unidad',
+};
 
 // Newest-first, mirroring getKardex's ORDER BY created_at DESC.
 const MOVEMENT_ROWS = [

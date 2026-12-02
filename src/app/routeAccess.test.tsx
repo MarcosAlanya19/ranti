@@ -45,6 +45,7 @@ vi.mock('@/shared/hooks', async (importOriginal) => {
 
 vi.mock('@powersync/react', () => ({
   PowerSyncContext: createContext(null),
+  useQuery: () => ({ data: [{ failed_count: 0 }], isLoading: false }),
   useStatus: () => ({
     connected: true,
     dataFlowStatus: { uploading: false, downloading: false },

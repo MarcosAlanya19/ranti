@@ -8,9 +8,11 @@ import {
   InsufficientStockError,
   addToCart,
   buildSaleMovement,
+  cartLineTotal,
   cartTotal,
   pickBatchesFEFO,
   removeFromCart,
+  splitCartLineTotal,
   updateQuantity,
 } from '../domain';
 import type { CartLine, SaleMovementInput } from '../domain';
@@ -108,7 +110,11 @@ export function useSale() {
       for (const line of cart) {
         const batches = await repository.getAvailableBatches(line.productUuid, profile.branchUuid);
         const allocations = pickBatchesFEFO(batches, line.quantity);
-        for (const allocation of allocations) {
+        const lineTotals = splitCartLineTotal(
+          cartLineTotal(line),
+          allocations.map((allocation) => allocation.quantity),
+        );
+        for (const [index, allocation] of allocations.entries()) {
           const saleItemUuid = crypto.randomUUID();
           itemRows.push({
             uuid: saleItemUuid,
@@ -117,6 +123,7 @@ export function useSale() {
             branchUuid: profile.branchUuid,
             quantity: allocation.quantity,
             unitPrice: line.unitPrice,
+            lineTotal: lineTotals[index],
           });
           movementRows.push(
             buildSaleMovement({

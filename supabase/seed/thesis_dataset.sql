@@ -43,20 +43,20 @@ on conflict (uuid) do nothing;
 -- 13 products (~12), unique codes, Peruvian pharmacy catalog, PEN prices.
 -- MED-012 / MED-013 are seeded as 'inactive' to exercise that filter.
 
-insert into products (uuid, code, name, presentation, unit_price, category_uuid, status) values
-  ('a1a00000-0000-0000-0000-000000000001', 'MED-001', 'Paracetamol 500mg',              'caja x 100 tabletas',              8.50,  'c1a00000-0000-0000-0000-000000000001', 'active'),
-  ('a1a00000-0000-0000-0000-000000000002', 'MED-002', 'Ibuprofeno 400mg',               'caja x 100 tabletas',              12.00, 'c1a00000-0000-0000-0000-000000000001', 'active'),
-  ('a1a00000-0000-0000-0000-000000000003', 'MED-003', 'Amoxicilina 500mg',              'blíster x 10 cápsulas',            15.50, 'c1a00000-0000-0000-0000-000000000002', 'active'),
-  ('a1a00000-0000-0000-0000-000000000004', 'MED-004', 'Azitromicina 500mg',             'caja x 3 tabletas',                18.00, 'c1a00000-0000-0000-0000-000000000002', 'active'),
-  ('a1a00000-0000-0000-0000-000000000005', 'MED-005', 'Loratadina 10mg',                'blíster x 10 tabletas',            9.00,  'c1a00000-0000-0000-0000-000000000003', 'active'),
-  ('a1a00000-0000-0000-0000-000000000006', 'MED-006', 'Cetirizina 10mg',                'blíster x 10 tabletas',            10.50, 'c1a00000-0000-0000-0000-000000000003', 'active'),
-  ('a1a00000-0000-0000-0000-000000000007', 'MED-007', 'Complejo B',                     'frasco x 60 tabletas',             22.00, 'c1a00000-0000-0000-0000-000000000004', 'active'),
-  ('a1a00000-0000-0000-0000-000000000008', 'MED-008', 'Vitamina C 500mg',               'frasco x 30 tabletas efervescentes', 14.50, 'c1a00000-0000-0000-0000-000000000004', 'active'),
-  ('a1a00000-0000-0000-0000-000000000009', 'MED-009', 'Alcohol Medicinal 70°',          'frasco x 250ml',                   6.00,  'c1a00000-0000-0000-0000-000000000005', 'active'),
-  ('a1a00000-0000-0000-0000-000000000010', 'MED-010', 'Suero de Rehidratación Oral',    'sobre x 27.9g',                    3.50,  'c1a00000-0000-0000-0000-000000000006', 'active'),
-  ('a1a00000-0000-0000-0000-000000000011', 'MED-011', 'Omeprazol 20mg',                 'caja x 14 cápsulas',               11.00, 'c1a00000-0000-0000-0000-000000000007', 'active'),
-  ('a1a00000-0000-0000-0000-000000000012', 'MED-012', 'Loperamida 2mg',                 'blíster x 8 tabletas',             7.50,  'c1a00000-0000-0000-0000-000000000007', 'inactive'),
-  ('a1a00000-0000-0000-0000-000000000013', 'MED-013', 'Ranitidina 150mg',               'blíster x 10 tabletas',            6.50,  'c1a00000-0000-0000-0000-000000000007', 'inactive')
+insert into products (uuid, code, name, unit_price, category_uuid, status) values
+  ('a1a00000-0000-0000-0000-000000000001', 'MED-001', 'Paracetamol 500mg',           8.50,  'c1a00000-0000-0000-0000-000000000001', 'active'),
+  ('a1a00000-0000-0000-0000-000000000002', 'MED-002', 'Ibuprofeno 400mg',            12.00, 'c1a00000-0000-0000-0000-000000000001', 'active'),
+  ('a1a00000-0000-0000-0000-000000000003', 'MED-003', 'Amoxicilina 500mg',           15.50, 'c1a00000-0000-0000-0000-000000000002', 'active'),
+  ('a1a00000-0000-0000-0000-000000000004', 'MED-004', 'Azitromicina 500mg',          18.00, 'c1a00000-0000-0000-0000-000000000002', 'active'),
+  ('a1a00000-0000-0000-0000-000000000005', 'MED-005', 'Loratadina 10mg',             9.00,  'c1a00000-0000-0000-0000-000000000003', 'active'),
+  ('a1a00000-0000-0000-0000-000000000006', 'MED-006', 'Cetirizina 10mg',             10.50, 'c1a00000-0000-0000-0000-000000000003', 'active'),
+  ('a1a00000-0000-0000-0000-000000000007', 'MED-007', 'Complejo B',                  22.00, 'c1a00000-0000-0000-0000-000000000004', 'active'),
+  ('a1a00000-0000-0000-0000-000000000008', 'MED-008', 'Vitamina C 500mg',            14.50, 'c1a00000-0000-0000-0000-000000000004', 'active'),
+  ('a1a00000-0000-0000-0000-000000000009', 'MED-009', 'Alcohol Medicinal 70°',       6.00,  'c1a00000-0000-0000-0000-000000000005', 'active'),
+  ('a1a00000-0000-0000-0000-000000000010', 'MED-010', 'Suero de Rehidratación Oral', 3.50,  'c1a00000-0000-0000-0000-000000000006', 'active'),
+  ('a1a00000-0000-0000-0000-000000000011', 'MED-011', 'Omeprazol 20mg',              11.00, 'c1a00000-0000-0000-0000-000000000007', 'active'),
+  ('a1a00000-0000-0000-0000-000000000012', 'MED-012', 'Loperamida 2mg',              7.50,  'c1a00000-0000-0000-0000-000000000007', 'inactive'),
+  ('a1a00000-0000-0000-0000-000000000013', 'MED-013', 'Ranitidina 150mg',            6.50,  'c1a00000-0000-0000-0000-000000000007', 'inactive')
 on conflict (code) do nothing;
 
 -- 3) BATCHES ---------------------------------------------------------
@@ -70,7 +70,15 @@ on conflict (code) do nothing;
 --   7  > 90 days    (no alert)
 -- unit_cost is kept below unit_price so current_stock.value / margin makes sense.
 
-insert into batches (uuid, product_uuid, branch_uuid, batch_number, expiry_date, unit_cost) values
+-- warehouse_uuid became NOT NULL in 013_catalog_model.sql. Rather than repeat a
+-- warehouse id on all 22 rows, the values below keep their original shape and
+-- the SELECT derives it with the SAME deterministic formula 013 used for its
+-- backfill, so seeded batches land in each branch's 'Principal' warehouse.
+insert into batches (uuid, product_uuid, branch_uuid, warehouse_uuid, batch_number, expiry_date, unit_cost)
+select v.uuid::uuid, v.product_uuid::uuid, v.branch_uuid::uuid,
+       md5('warehouse:' || v.branch_uuid)::uuid,
+       v.batch_number, v.expiry_date, v.unit_cost
+from (values
   -- expired (3, spread across different weeks)
   ('b0a00000-0000-0000-0000-000000000001', 'a1a00000-0000-0000-0000-000000000001', 'f27c6167-85c0-41f1-8b37-328bd3ea49c4', 'L-25-101', current_date - 45, 5.50),
   ('b0a00000-0000-0000-0000-000000000002', 'a1a00000-0000-0000-0000-000000000003', 'ab4e6789-6c0e-4208-8a51-f30977e98025', 'L-25-102', current_date - 31, 10.00),
@@ -98,6 +106,7 @@ insert into batches (uuid, product_uuid, branch_uuid, batch_number, expiry_date,
   ('b0a00000-0000-0000-0000-000000000020', 'a1a00000-0000-0000-0000-000000000007', 'f27c6167-85c0-41f1-8b37-328bd3ea49c4', 'L-26-505', current_date + 210, 15.00),
   ('b0a00000-0000-0000-0000-000000000021', 'a1a00000-0000-0000-0000-000000000009', 'ab4e6789-6c0e-4208-8a51-f30977e98025', 'L-26-506', current_date + 270, 3.80),
   ('b0a00000-0000-0000-0000-000000000022', 'a1a00000-0000-0000-0000-000000000013', 'ab4e6789-6c0e-4208-8a51-f30977e98025', 'L-26-507', current_date + 340, 4.20)
+) as v(uuid, product_uuid, branch_uuid, batch_number, expiry_date, unit_cost)
 on conflict (product_uuid, branch_uuid, batch_number) do nothing;
 
 -- 4) PURCHASE ENTRY MOVEMENTS ------------------------------------------
@@ -273,9 +282,12 @@ select ts.sale_uuid, ts.branch_uuid, '87223003-9b1d-4b6f-8fa4-bddb19d78d16', ts.
        round(coalesce((select sum(tsi.quantity * tsi.unit_price) from tmp_sale_items tsi where tsi.sale_uuid = ts.sale_uuid), 0)::numeric, 2)
 from tmp_sales ts;
 
--- materialize sale_items
-insert into sale_items (uuid, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price)
-select item_uuid, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price
+-- materialize sale_items. line_total became NOT NULL in 012_money_precision.sql:
+-- it is the money actually charged (2dp), computed the same way sales.total_amount
+-- is above, so sum(line_total) per sale equals total_amount exactly.
+insert into sale_items (uuid, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price, line_total)
+select item_uuid, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price,
+       round((quantity * unit_price)::numeric, 2)
 from tmp_sale_items;
 
 -- materialize the negative "sale" movements (one per sale_item)

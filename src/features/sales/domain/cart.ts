@@ -1,4 +1,4 @@
-import { multiplyMoney, sumMoney } from '@/shared/money';
+import { deriveUnitRate, multiplyMoney, roundMoney, sumMoney } from '@/shared/money';
 import { InsufficientStockError } from './fefo';
 
 export interface CartLine {
@@ -48,6 +48,23 @@ export function updateQuantity(
   return cart.map((c) => (c.productUuid === productUuid ? { ...c, quantity } : c));
 }
 
+export function cartLineTotal(line: CartLine): number {
+  return multiplyMoney(line.unitPrice, line.quantity);
+}
+
 export function cartTotal(cart: CartLine[]): number {
-  return sumMoney(cart.map((line) => multiplyMoney(line.unitPrice, line.quantity)));
+  return sumMoney(cart.map(cartLineTotal));
+}
+
+// FEFO can split one cart line's quantity across several batches (see fefo.ts).
+// Each split sale_items row must reconcile back to the line's already-computed
+// amount exactly — naively multiplying unitPrice by each split's quantity can
+// drift by a cent, which is the exact numeric(10,2) reconstruction bug this
+// column exists to avoid. The rate approximates each share; the last share
+// absorbs the rounding remainder so the sum always equals `amount`.
+export function splitCartLineTotal(amount: number, quantities: number[]): number[] {
+  const totalQuantity = quantities.reduce((sum, quantity) => sum + quantity, 0);
+  const unitRate = deriveUnitRate(amount, totalQuantity);
+  const shares = quantities.slice(0, -1).map((quantity) => roundMoney(unitRate * quantity));
+  return [...shares, roundMoney(amount - sumMoney(shares))];
 }

@@ -33,7 +33,7 @@ export function PhysicalCountView({ onSaved }: PhysicalCountViewProps) {
 
   async function handleSave() {
     const result = await saveAudit();
-    if (result === undefined) return;
+    if (!result.ok) return;
     onSaved();
   }
 

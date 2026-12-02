@@ -11,4 +11,9 @@ export const TABLES = {
   CATEGORIES: 'categories',
   INVENTORY_AUDITS: 'inventory_audits',
   ROLES: 'roles',
+  WAREHOUSES: 'warehouses',
+  PACKAGING_TYPES: 'packaging_types',
+  PRODUCT_PACKAGINGS: 'product_packagings',
+  // Local-only, never synced (see schema.ts).
+  FAILED_UPLOADS: 'failed_uploads',
 } as const;

@@ -1,13 +1,17 @@
 import type { ReactNode } from 'react';
 import type { RegisterOptions } from 'react-hook-form';
 import { useFormContext } from 'react-hook-form';
-import { Text } from '@/shared/components/ui';
+import { FormField } from '@/shared/components/form/FormField';
+import { Input } from '@/shared/components/Input';
 
 interface TextFieldProps {
   name: string;
   label: string;
   type?: string;
   autoComplete?: string;
+  placeholder?: string;
+  // Persistent hint below the input (not a placeholder) — see FormField.
+  helperText?: string;
   rules?: RegisterOptions;
   trailing?: ReactNode;
 }
@@ -17,36 +21,31 @@ export function TextField({
   label,
   type = 'text',
   autoComplete,
+  placeholder,
+  helperText,
   rules,
   trailing,
 }: TextFieldProps) {
-  const {
-    register,
-    formState: { errors },
-  } = useFormContext();
-
-  const fieldError = errors[name];
-  const errorMessage = typeof fieldError?.message === 'string' ? fieldError.message : undefined;
+  const { register } = useFormContext();
 
   return (
-    <div className="flex flex-col gap-1">
-      <Text as="label" variant="label" htmlFor={name} className="block">
-        {label}
-      </Text>
-      <div className="relative">
-        <input
-          id={name}
-          type={type}
-          autoComplete={autoComplete}
-          aria-invalid={fieldError ? true : undefined}
-          {...register(name, rules)}
-          className={`w-full rounded-md border border-border px-3 py-2 text-text focus:border-primary-600 focus:outline-none ${trailing ? 'pr-10' : ''}`}
-        />
-        {trailing && (
-          <div className="absolute inset-y-0 right-0 flex items-center pr-2">{trailing}</div>
-        )}
-      </div>
-      {errorMessage && <Text as="p" variant="error">{errorMessage}</Text>}
-    </div>
+    <FormField name={name} label={label} helperText={helperText}>
+      {({ id, ...aria }) => (
+        <div className="relative">
+          <Input
+            id={id}
+            type={type}
+            autoComplete={autoComplete}
+            placeholder={placeholder}
+            {...aria}
+            {...register(name, rules)}
+            className={trailing ? 'pr-10' : undefined}
+          />
+          {trailing && (
+            <div className="absolute inset-y-0 right-0 flex items-center pr-2">{trailing}</div>
+          )}
+        </div>
+      )}
+    </FormField>
   );
 }

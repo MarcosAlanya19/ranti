@@ -12,6 +12,7 @@ import { Button, IconButton } from '@/shared/components/ui';
 import { formatDate } from '@/shared/datetime';
 import { useAsyncAction } from '@/shared/hooks';
 import { notify } from '@/shared/services/toast';
+import { formatQuantity } from '@/shared/units';
 
 // Component-layer mapping (domain/alerts severity stays color-free, see DESIGN_NOTES.md).
 const SEVERITY_BADGE_CLASSES: Record<AlertSeverity, string> = {
@@ -98,10 +99,7 @@ export function StockView() {
               render: (row) => (
                 <div className="flex flex-col">
                   <span>{row.productName}</span>
-                  <span className="text-xs text-text-3">
-                    {row.productCode}
-                    {row.presentation ? ` · ${row.presentation}` : ''}
-                  </span>
+                  <span className="text-xs text-text-3">{row.productCode}</span>
                 </div>
               ),
             },
@@ -127,7 +125,7 @@ export function StockView() {
               header: 'Stock',
               align: 'right',
               cellClassName: stockCellClassName,
-              render: (row) => row.stock,
+              render: (row) => formatQuantity(row.stock, row.baseUnit),
             },
             {
               key: 'alert',
