@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AUTH_STATUS } from '../constants';
 import type { AuthStatus } from '../constants';
 import { AuthContext } from '../context/AuthContext';
@@ -8,7 +8,14 @@ import * as repository from '../repository';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>(AUTH_STATUS.Loading);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [ownProfile, setProfile] = useState<Profile | null>(null);
+  const [selectedBranchUuid, setSelectedBranchUuid] = useState<string | null>(null);
+  // Every screen reads the branch from the profile, so overriding it here switches the
+  // whole app at once. Nothing ever writes profile.branchUuid back to the database.
+  const profile = useMemo(
+    () => (ownProfile && selectedBranchUuid ? { ...ownProfile, branchUuid: selectedBranchUuid } : ownProfile),
+    [ownProfile, selectedBranchUuid],
+  );
   const userUuidRef = useRef<string | null>(null);
 
   // Local-first: the local PowerSync row (already synced) is authoritative
@@ -23,7 +30,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       localProfile = null;
     }
+    let selectedBranch: string | null = null;
+    try {
+      selectedBranch = await repository.loadSelectedBranch(userUuid);
+    } catch {
+      selectedBranch = null;
+    }
     if (isCancelled()) return;
+    setSelectedBranchUuid(selectedBranch);
 
     if (localProfile) {
       setProfile(localProfile);
@@ -84,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else if (event === 'SIGNED_OUT') {
         userUuidRef.current = null;
         setProfile(null);
+        setSelectedBranchUuid(null);
         setStatus(AUTH_STATUS.Unauthenticated);
       }
     });
@@ -100,6 +115,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signOut() {
     await repository.signOut();
+  }
+
+  function selectBranch(branchUuid: string) {
+    if (!profile) return;
+    repository.saveSelectedBranch(profile.uuid, branchUuid);
+    setSelectedBranchUuid(branchUuid);
   }
 
   async function refreshProfile() {
@@ -121,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ status, profile, signIn, signOut, refreshProfile, retryProfileLoad }}
+      value={{ status, profile, selectBranch, signIn, signOut, refreshProfile, retryProfileLoad }}
     >
       {children}
     </AuthContext.Provider>

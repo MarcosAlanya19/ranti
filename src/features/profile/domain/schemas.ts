@@ -1,8 +1,11 @@
 import { z } from 'zod';
 
 export const profileNameSchema = z.object({
+  // Same LENGTH-only hole as products.code (schemas.ts): .trim() before the
+  // .min() checks so whitespace-only input can't pass as a real name.
   fullName: z
     .string()
+    .trim()
     .min(1, 'El nombre es obligatorio')
     .min(3, 'El nombre debe tener al menos 3 caracteres')
     .max(80, 'El nombre no puede superar los 80 caracteres'),
@@ -10,7 +13,11 @@ export const profileNameSchema = z.object({
 export type ProfileNameFormValues = z.infer<typeof profileNameSchema>;
 
 export const emailChangeSchema = z.object({
-  email: z.string().min(1, 'El correo es obligatorio').pipe(z.email('Correo electrónico inválido')),
+  email: z
+    .string()
+    .trim()
+    .min(1, 'El correo es obligatorio')
+    .pipe(z.email('Correo electrónico inválido')),
 });
 export type EmailChangeFormValues = z.infer<typeof emailChangeSchema>;
 

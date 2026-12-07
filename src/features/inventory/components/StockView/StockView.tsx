@@ -1,6 +1,6 @@
 import { CheckIcon } from '@/app/icons';
-import { ALERT_SEVERITY } from '@/features/alerts/domain';
-import type { AlertSeverity } from '@/features/alerts/domain';
+import { ALERT_SEVERITY, ALERT_STAGE } from '@/features/alerts/domain';
+import type { AlertSeverity, AlertStage } from '@/features/alerts/domain';
 import { acknowledgeAlert } from '@/features/alerts/hooks';
 import { STOCK_ALERT_FILTER, useStockOverview } from '@/features/inventory/hooks';
 import type { StockAlertFilter, StockOverviewRow } from '@/features/inventory/hooks';
@@ -12,12 +12,13 @@ import { Button, IconButton } from '@/shared/components/ui';
 import { formatDate } from '@/shared/datetime';
 import { useAsyncAction } from '@/shared/hooks';
 import { notify } from '@/shared/services/toast';
+import { formatQuantity } from '@/shared/units';
 
 // Component-layer mapping (domain/alerts severity stays color-free, see DESIGN_NOTES.md).
 const SEVERITY_BADGE_CLASSES: Record<AlertSeverity, string> = {
   [ALERT_SEVERITY.Danger]: 'bg-danger/10 text-danger',
-  [ALERT_SEVERITY.Warning]: 'bg-warning/10 text-warning',
-  [ALERT_SEVERITY.Success]: 'bg-success/10 text-success',
+  [ALERT_SEVERITY.Warning]: 'bg-warning/10 text-warning-strong',
+  [ALERT_SEVERITY.Success]: 'bg-success/10 text-success-strong',
   [ALERT_SEVERITY.None]: 'bg-surface-2 text-text-2',
 };
 
@@ -40,16 +41,37 @@ function rowClassName(row: StockOverviewRow): string {
   return row.severity === ALERT_SEVERITY.Danger ? 'bg-danger/5' : '';
 }
 
-function alertBadge(row: StockOverviewRow) {
-  if (!row.alertUuid) return <span className="text-text-3">—</span>;
+const STAGE_LABEL: Record<AlertStage, string> = {
+  [ALERT_STAGE.Expired]: 'Ya venció: retíralo',
+  [ALERT_STAGE.Days30]: 'Faltan 30 días o menos',
+  [ALERT_STAGE.Days60]: 'Faltan 60 días o menos',
+  [ALERT_STAGE.Days90]: 'Faltan 90 días o menos',
+};
+
+const ATTENDED_LABEL: Record<AlertStage, string> = {
+  [ALERT_STAGE.Expired]: 'Ya venció: retíralo',
+  [ALERT_STAGE.Days30]: 'Avisará otra vez al vencer',
+  [ALERT_STAGE.Days60]: 'Avisará otra vez a los 30 días',
+  [ALERT_STAGE.Days90]: 'Avisará otra vez a los 60 días',
+};
+
+function alertCell(row: StockOverviewRow) {
+  // A red date with a dash beside it would read as a missing alert.
+  if (row.stock <= 0) return <span className="text-xs text-text-3">Sin stock</span>;
+  if (!row.alertStage) return <span className="text-text-3">—</span>;
   return (
-    <span
-      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-        row.alertAcknowledged ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'
-      }`}
-    >
-      {row.alertAcknowledged ? 'Atendida' : 'Pendiente'}
-    </span>
+    <div className="flex flex-col items-start gap-0.5">
+      <span
+        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+          row.alertAcknowledged ? 'bg-surface-2 text-text-2' : SEVERITY_BADGE_CLASSES[row.severity]
+        }`}
+      >
+        {row.alertAcknowledged ? 'Atendida' : 'Pendiente'}
+      </span>
+      <span className="text-xs text-text-3">
+        {(row.alertAcknowledged ? ATTENDED_LABEL : STAGE_LABEL)[row.alertStage]}
+      </span>
+    </div>
   );
 }
 
@@ -98,10 +120,7 @@ export function StockView() {
               render: (row) => (
                 <div className="flex flex-col">
                   <span>{row.productName}</span>
-                  <span className="text-xs text-text-3">
-                    {row.productCode}
-                    {row.presentation ? ` · ${row.presentation}` : ''}
-                  </span>
+                  <span className="text-xs text-text-3">{row.productCode}</span>
                 </div>
               ),
             },
@@ -127,18 +146,19 @@ export function StockView() {
               header: 'Stock',
               align: 'right',
               cellClassName: stockCellClassName,
-              render: (row) => row.stock,
+              render: (row) => formatQuantity(row.stock, row.baseUnit),
             },
             {
               key: 'alert',
               header: 'Alerta',
-              render: alertBadge,
+              render: alertCell,
             },
             {
               key: 'action',
               header: '',
               render: (row) => {
-                if (!row.alertUuid || row.alertAcknowledged) return null;
+                // The row to mark comes from the server, a moment after the purchase syncs.
+                if (!row.alertStage || !row.alertUuid || row.alertAcknowledged) return null;
                 const alertUuid = row.alertUuid;
                 const label = `Marcar atendida ${row.productName}`;
                 return (

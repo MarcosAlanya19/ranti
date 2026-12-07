@@ -1,11 +1,14 @@
 import { useQuery } from '@powersync/react';
 import { useMemo } from 'react';
 import { useAuth } from '@/features/auth/hooks';
+import { todayIsoDate } from '@/shared/datetime';
 import { useAsyncAction, useSearchParamState } from '@/shared/hooks';
 import { notify } from '@/shared/services/toast';
 import type { ProductFormValues, ProductStatus } from '../domain';
 import {
+  branchOverridesQuery,
   createProduct as createProductInRepository,
+  mapBranchOverrideRow,
   mapProductRow,
   mapProductsCountRow,
   mapProductStockRow,
@@ -16,14 +19,25 @@ import {
   softDeleteProduct as softDeleteProductInRepository,
   updateProduct as updateProductInRepository,
 } from '../repository';
-import type { Product } from '../repository';
+import type { PackagingUpsertRow, Product } from '../repository';
 
+// A catalog product as the current branch sees it. unitPrice and minStock stay the
+// general values, which are what the product form edits.
 export interface ProductWithStock extends Product {
   stock: number;
+  expiredStock: number;
+  // False until the branch buys it for the first time: it is in the catalog, not here.
+  isHandled: boolean;
+  branchUnitPrice: number | null;
+  branchMinStock: number | null;
 }
 
 const PAGE_SIZE = 10;
 const DEFAULT_PAGE = '1';
+const STOCK_PARAM = 'stock';
+const LOW_STOCK_PARAM = 'bajo';
+// Opens Productos with the "Stock bajo" filter on.
+export const LOW_STOCK_SEARCH = `?${STOCK_PARAM}=${LOW_STOCK_PARAM}`;
 
 function parsePage(value: string): number {
   const parsed = Number.parseInt(value, 10);
@@ -35,8 +49,12 @@ export function useProducts() {
   const [search, setSearchParam] = useSearchParamState('q', '');
   const [categoryUuid, setCategoryParam] = useSearchParamState('cat', '');
   const [pageParam, setPageParam] = useSearchParamState('page', DEFAULT_PAGE);
+  const [stockParam, setStockParam] = useSearchParamState(STOCK_PARAM, '');
   const page = parsePage(pageParam);
-  const filters = { search, categoryUuid };
+  const branchUuid = profile?.branchUuid ?? '';
+  const lowStockOnly = stockParam === LOW_STOCK_PARAM;
+  const stockScope = { branchUuid, today: todayIsoDate() };
+  const filters = { search, categoryUuid, lowStock: lowStockOnly ? stockScope : undefined };
 
   function setSearch(term: string) {
     setSearchParam(term);
@@ -45,6 +63,11 @@ export function useProducts() {
 
   function setCategoryFilter(uuid: string) {
     setCategoryParam(uuid);
+    setPageParam(DEFAULT_PAGE);
+  }
+
+  function setLowStockOnly(enabled: boolean) {
+    setStockParam(enabled ? LOW_STOCK_PARAM : '');
     setPageParam(DEFAULT_PAGE);
   }
 
@@ -57,28 +80,46 @@ export function useProducts() {
   const { data, isLoading } = useQuery(sql, parameters);
   const { data: countData } = useQuery(countSql, countParameters);
 
-  const branchUuid = profile?.branchUuid ?? '';
-  const { sql: stockSql, parameters: stockParameters } = productStockByBranchQuery(branchUuid);
+  const { sql: stockSql, parameters: stockParameters } = productStockByBranchQuery(stockScope);
   const { data: stockData } = useQuery(stockSql, stockParameters);
+  const { sql: overridesSql, parameters: overridesParameters } = branchOverridesQuery(branchUuid);
+  const { data: overridesData } = useQuery(overridesSql, overridesParameters);
 
   const products: ProductWithStock[] = useMemo(() => {
     const stockByProduct = new Map(
-      stockData.map(mapProductStockRow).map((row) => [row.productUuid, row.stock]),
+      stockData.map(mapProductStockRow).map((row) => [row.productUuid, row]),
     );
-    return data
-      .map(mapProductRow)
-      .map((product) => ({ ...product, stock: stockByProduct.get(product.uuid) ?? 0 }));
-  }, [data, stockData]);
+    const overrides = new Map(overridesData.map(mapBranchOverrideRow).map((row) => [row.productUuid, row]));
+    return data.map(mapProductRow).map((product) => ({
+      ...product,
+      stock: stockByProduct.get(product.uuid)?.stock ?? 0,
+      expiredStock: stockByProduct.get(product.uuid)?.expiredStock ?? 0,
+      isHandled: stockByProduct.has(product.uuid),
+      branchUnitPrice: overrides.get(product.uuid)?.unitPrice ?? null,
+      branchMinStock: overrides.get(product.uuid)?.minStock ?? null,
+    }));
+  }, [data, overridesData, stockData]);
   const totalCount = countData[0] ? mapProductsCountRow(countData[0]) : 0;
   const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  async function create(values: ProductFormValues) {
-    await createProductInRepository(values);
+  // packagings comes from ProductForm's own draft editor
+  // (usePackagingDraftEditor) — empty for most products, which is why it
+  // defaults to [] rather than being a required argument at every call site.
+  async function create(values: ProductFormValues, packagings: PackagingUpsertRow[] = []) {
+    await createProductInRepository(values, packagings);
     notify.success('Producto creado correctamente.');
   }
 
-  async function update(uuid: string, values: ProductFormValues) {
-    await updateProductInRepository(uuid, values);
+  // packagings/removedIds are the SAME draft editor's output, resolved for an
+  // UPDATE instead of an INSERT-only product — updateProduct now folds both
+  // into the ONE writeTransaction alongside the product row itself.
+  async function update(
+    uuid: string,
+    values: ProductFormValues,
+    packagings: PackagingUpsertRow[] = [],
+    removedIds: string[] = [],
+  ) {
+    await updateProductInRepository(uuid, values, packagings, removedIds);
     notify.success('Producto actualizado correctamente.');
   }
 
@@ -104,6 +145,8 @@ export function useProducts() {
     setSearch,
     categoryUuid,
     setCategoryFilter,
+    lowStockOnly,
+    setLowStockOnly,
     page,
     setPage,
     pageCount,

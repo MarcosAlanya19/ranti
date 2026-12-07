@@ -33,7 +33,11 @@ export function LoginPage() {
 
   useEffect(() => {
     if (error) {
-      notify.error('Credenciales incorrectas. Verifica tu correo y contraseña.');
+      notify.error(
+        /banned/i.test(error.message)
+          ? 'Tu cuenta está desactivada. Habla con el administrador.'
+          : 'Credenciales incorrectas. Verifica tu correo y contraseña.',
+      );
     }
   }, [error]);
 
@@ -43,7 +47,7 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-page">
-      <div className="flex w-full max-w-sm flex-col gap-6 rounded-lg bg-surface p-8 shadow">
+      <div className="flex w-full max-w-sm flex-col gap-6 rounded-xl border border-border bg-surface p-8 shadow-md">
         <div className="flex flex-col items-center gap-2 text-primary-700">
           <Logo size={36} />
           <Text as="h1" variant="heading">

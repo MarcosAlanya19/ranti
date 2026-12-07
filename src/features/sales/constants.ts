@@ -8,6 +8,6 @@ export const SALE_STATUS = {
 
 export type SaleStatus = (typeof SALE_STATUS)[keyof typeof SALE_STATUS];
 
-// POS product-list threshold: at or below this, stock is flagged with the
-// warning token so the operator notices before it runs out.
-export const LOW_STOCK_THRESHOLD = 5;
+// Preselected so an ordinary cash sale takes no extra step (OE.3). The code is seeded
+// by 019_sale_payments.sql; the name is only the label until the catalog syncs.
+export const DEFAULT_PAYMENT_METHOD = { code: 'efectivo', name: 'Efectivo' };

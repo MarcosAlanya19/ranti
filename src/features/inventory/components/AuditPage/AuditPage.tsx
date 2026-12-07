@@ -35,7 +35,14 @@ export function AuditPage() {
         <Table<Audit>
           columns={[
             { key: 'createdAt', header: 'Fecha', render: (audit) => formatDateTime(audit.createdAt) },
-            { key: 'countedBatches', header: 'Lotes contados' },
+            {
+              key: 'countedBatches',
+              header: 'Lotes contados',
+              render: (audit) =>
+                audit.eligibleBatches === null
+                  ? audit.countedBatches
+                  : `${audit.countedBatches} de ${audit.eligibleBatches}`,
+            },
             {
               key: 'lineAccuracy',
               header: 'Precisión líneas (%)',

@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ComponentType, ReactNode } from 'react';
 import { Button } from '../Button';
 
-type IconButtonVariant = 'ghost' | 'danger';
+type IconButtonVariant = 'outline' | 'danger';
 
 interface IconButtonProps
   extends Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'disabled' | 'type'> {
@@ -23,9 +23,14 @@ interface IconButtonProps
 // `!`-suffixed utilities, which win outright instead of depending on
 // Tailwind's own (non-source-order) class ordering — see Button's SHAPE_CLASSES
 // comment for the same concern.
+// `bg-surface!`/`hover:bg-surface-2!` are forced because Button's ghost variant
+// bakes in `bg-transparent`, which sorts after `bg-surface` in Tailwind's
+// alphabetical output and would otherwise win regardless of order here.
+// Both carry a border: without one, an icon in a table row reads as decoration and not as
+// something to click.
 const VARIANT_CLASSES: Record<IconButtonVariant, string> = {
-  ghost: 'hover:text-text active:bg-border',
-  danger: 'text-danger! hover:bg-danger/10! active:bg-danger/20!',
+  outline: 'border border-border-strong bg-surface! hover:bg-surface-2! hover:text-text active:bg-border!',
+  danger: 'border border-danger/40 bg-surface! text-danger! hover:bg-danger/10! active:bg-danger/20!',
 };
 
 // 44x44 meets the minimum touch target size for handheld/tablet use (POS, etc.).
@@ -37,7 +42,7 @@ export function IconButton({
   icon,
   Icon,
   label,
-  variant = 'ghost',
+  variant = 'outline',
   type = 'button',
   ...rest
 }: IconButtonProps) {

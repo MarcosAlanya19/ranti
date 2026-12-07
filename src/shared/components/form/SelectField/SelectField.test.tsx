@@ -52,4 +52,43 @@ describe('SelectField', () => {
     expect(await screen.findByText('Selecciona un lote')).toBeInTheDocument();
     expect(screen.getByLabelText('Lote')).toHaveAttribute('aria-invalid', 'true');
   });
+
+  it('links the error to the select via aria-describedby and announces it', async () => {
+    const user = userEvent.setup();
+    renderWithForm<Values>(
+      <>
+        <SelectField name="batchUuid" label="Lote" options={OPTIONS} />
+        <button type="submit">Enviar</button>
+      </>,
+      { defaultValues: { batchUuid: '' }, resolver: zodResolver(schema) },
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    const error = await screen.findByText('Selecciona un lote');
+    expect(screen.getByLabelText('Lote')).toHaveAttribute('aria-describedby', error.id);
+    expect(screen.getByRole('alert')).toHaveTextContent('Selecciona un lote');
+  });
+
+  it('renders helperText below the select and references it via aria-describedby', () => {
+    renderWithForm(
+      <SelectField name="batchUuid" label="Lote" options={OPTIONS} helperText="Ordenados por vencimiento" />,
+    );
+
+    const helper = screen.getByText('Ordenados por vencimiento');
+    expect(screen.getByLabelText('Lote')).toHaveAttribute('aria-describedby', helper.id);
+  });
+
+  it('gives two SelectFields sharing the same `name` distinct ids, so each label focuses its OWN select', () => {
+    renderWithForm(
+      <>
+        <SelectField name="batchUuid" label="Lote (fila 1)" options={OPTIONS} />
+        <SelectField name="batchUuid" label="Lote (fila 2)" options={OPTIONS} />
+      </>,
+    );
+
+    const first = screen.getByLabelText('Lote (fila 1)');
+    const second = screen.getByLabelText('Lote (fila 2)');
+    expect(first.id).not.toBe(second.id);
+  });
 });

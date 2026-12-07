@@ -1,70 +1,69 @@
 import { getPowerSync } from '@/lib/powersync';
 import { TABLES } from '@/shared/constants';
+import { daysUntil } from '@/shared/datetime';
+import { EXPIRY_ALERT_DAYS } from './domain';
 
 // Only module in this feature allowed to import lib/ (PROJECT_SPEC.md section 6).
 
 interface AlertRow {
-  uuid: string;
   batch_uuid: string;
   batch_number: string;
   expiry_date: string;
   product_name: string;
-  product_code: string;
-  days_remaining: number;
-  acknowledged: number;
-  generated_at: string;
 }
 
 export interface Alert {
-  uuid: string;
   batchUuid: string;
   batchNumber: string;
   productName: string;
-  productCode: string;
   expiryDate: string;
   daysRemaining: number;
-  acknowledged: boolean;
-  generatedAt: string;
 }
 
-const ALERT_SELECT = `
-  SELECT a.id AS uuid, a.batch_uuid AS batch_uuid, b.batch_number AS batch_number,
-         b.expiry_date AS expiry_date, p.name AS product_name, p.code AS product_code,
-         a.days_remaining AS days_remaining, a.acknowledged AS acknowledged,
-         a.generated_at AS generated_at
-  FROM ${TABLES.EXPIRY_ALERTS} a
-  JOIN ${TABLES.BATCHES} b ON b.id = a.batch_uuid
+export interface AlertScope {
+  branchUuid: string;
+  // 'YYYY-MM-DD' in Lima.
+  today: string;
+}
+
+type SqlQuery = { sql: string; parameters: (string | number)[] };
+
+// Derived from the batches on the device, so a purchase is alerted at once and without
+// internet. The server's expiry_alerts row only says whether someone attended it, and a
+// batch that does not have one yet is pending. Same rule as alertStage (domain), and
+// shared by the list and the badge count so that the bell never shows a number its list
+// cannot explain.
+const PENDING_ALERTS = `
+  FROM ${TABLES.BATCHES} b
   JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+  LEFT JOIN ${TABLES.EXPIRY_ALERTS} a ON a.batch_uuid = b.id
+  WHERE b.branch_uuid = ? AND p.deleted_at IS NULL
+    AND b.expiry_date <= date(?, '+${EXPIRY_ALERT_DAYS} days')
+    AND COALESCE(a.acknowledged, 0) = 0
+    AND COALESCE((SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m WHERE m.batch_uuid = b.id), 0) > 0
 `;
 
-export function pendingAlertsQuery(branchUuid: string): { sql: string; parameters: string[] } {
+export function pendingAlertsQuery({ branchUuid, today }: AlertScope): SqlQuery {
   return {
-    sql: `${ALERT_SELECT} WHERE a.branch_uuid = ? AND a.acknowledged = 0 ORDER BY a.days_remaining ASC`,
-    parameters: [branchUuid],
+    sql: `SELECT b.id AS batch_uuid, b.batch_number AS batch_number, b.expiry_date AS expiry_date,
+                 p.name AS product_name
+          ${PENDING_ALERTS} ORDER BY b.expiry_date ASC, p.name ASC`,
+    parameters: [branchUuid, today],
   };
 }
 
-export function recentPendingAlertsQuery(
-  branchUuid: string,
-  limit: number,
-): { sql: string; parameters: (string | number)[] } {
-  return {
-    sql: `${ALERT_SELECT} WHERE a.branch_uuid = ? AND a.acknowledged = 0 ORDER BY a.days_remaining ASC LIMIT ?`,
-    parameters: [branchUuid, limit],
-  };
+export function recentPendingAlertsQuery(scope: AlertScope, limit: number): SqlQuery {
+  const { sql, parameters } = pendingAlertsQuery(scope);
+  return { sql: `${sql} LIMIT ?`, parameters: [...parameters, limit] };
 }
 
-export function mapAlertRow(row: AlertRow): Alert {
+export function mapAlertRow(row: AlertRow, today: string): Alert {
   return {
-    uuid: row.uuid,
     batchUuid: row.batch_uuid,
     batchNumber: row.batch_number,
     productName: row.product_name,
-    productCode: row.product_code,
     expiryDate: row.expiry_date,
-    daysRemaining: row.days_remaining,
-    acknowledged: row.acknowledged === 1,
-    generatedAt: row.generated_at,
+    daysRemaining: daysUntil(row.expiry_date, today),
   };
 }
 
@@ -72,11 +71,8 @@ interface AlertsCountRow {
   pending_count: number;
 }
 
-export function pendingAlertsCountQuery(branchUuid: string): { sql: string; parameters: string[] } {
-  return {
-    sql: `SELECT COUNT(*) AS pending_count FROM ${TABLES.EXPIRY_ALERTS} WHERE branch_uuid = ? AND acknowledged = 0`,
-    parameters: [branchUuid],
-  };
+export function pendingAlertsCountQuery({ branchUuid, today }: AlertScope): SqlQuery {
+  return { sql: `SELECT COUNT(*) AS pending_count ${PENDING_ALERTS}`, parameters: [branchUuid, today] };
 }
 
 export function mapAlertsCountRow(row: AlertsCountRow): number {

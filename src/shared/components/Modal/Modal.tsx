@@ -47,7 +47,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
       className={`fixed inset-0 z-50 flex items-center justify-center ${size === 'full' ? '' : 'p-4'}`}
     >
       <div
-        className="absolute inset-0 animate-backdrop-in bg-slate-900/40 motion-reduce:animate-none"
+        className="absolute inset-0 animate-backdrop-in bg-backdrop motion-reduce:animate-none"
         onClick={onClose}
       />
       <div
@@ -77,7 +77,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
             &times;
           </button>
         </div>
-        {size === 'full' ? <div className="min-h-0 flex-1">{children}</div> : children}
+        {size === 'full' ? <div className="min-h-0 flex-1 bg-page">{children}</div> : children}
       </div>
     </div>
   );

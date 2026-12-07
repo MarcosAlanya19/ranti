@@ -1,13 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { BanIcon, PencilIcon } from '@/app/icons';
+import { BanIcon, BoxIcon, CheckIcon, CopyIcon, LayersIcon, MapPinIcon, PencilIcon } from '@/app/icons';
 import { PRODUCT_STATUS, productSchema } from '@/features/products/domain';
 import type { ProductFormValues } from '@/features/products/domain';
-import { useCategoryOptions, useProducts } from '@/features/products/hooks';
+import {
+  useBrandOptions,
+  useCategoryOptions,
+  usePackagingTypeOptions,
+  useProducts,
+  useSaleAdvisoryOptions,
+} from '@/features/products/hooks';
 import type { ProductWithStock } from '@/features/products/hooks';
+import type { PackagingUpsertRow } from '@/features/products/repository';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
-import { Modal } from '@/shared/components/Modal';
+import { EmptyState } from '@/shared/components/EmptyState';
 import { PageLayout } from '@/shared/components/PageLayout';
 import { Pagination } from '@/shared/components/Pagination';
 import { SearchField } from '@/shared/components/SearchField';
@@ -15,22 +22,29 @@ import { Select } from '@/shared/components/Select';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { Table } from '@/shared/components/Table';
 import { Button, IconButton } from '@/shared/components/ui';
+import { isLowStock, PRODUCT_TYPES } from '@/shared/constants';
 import { formatPEN } from '@/shared/money';
-import { ProductForm } from '../ProductForm';
+import { BASE_UNITS, formatQuantity, quantityUnitLabel } from '@/shared/units';
+import { BranchPricesPanel } from '../BranchPrices';
+import { ProductPanel } from '../ProductForm';
 
 const EMPTY_VALUES: ProductFormValues = {
   code: '',
   name: '',
   description: '',
-  presentation: '',
   unitPrice: 0,
   categoryUuid: '',
   status: PRODUCT_STATUS.Active,
+  baseUnit: BASE_UNITS.Unidad,
+  productType: PRODUCT_TYPES.Good,
+  saleAdvisory: '',
+  brandUuid: '',
+  minStock: '',
 };
 
 // Component-layer mapping (domain stays label/color-free, see DESIGN_NOTES.md).
 const STATUS_BADGE_CLASSES: Record<string, string> = {
-  [PRODUCT_STATUS.Active]: 'bg-success/10 text-success',
+  [PRODUCT_STATUS.Active]: 'bg-success/10 text-success-strong',
   [PRODUCT_STATUS.Inactive]: 'bg-surface-2 text-text-2',
 };
 
@@ -43,6 +57,19 @@ function totalLabel(totalCount: number): string {
   return `${totalCount} producto${totalCount === 1 ? '' : 's'}`;
 }
 
+// Same three tiers the POS product list uses, so a quantity that reads as
+// "running low" behind the counter reads the same way in the catalog.
+function stockClassName({ stock, minStock, branchMinStock, isHandled }: ProductWithStock): string {
+  if (!isHandled) return '';
+  if (stock <= 0) return 'font-medium text-danger';
+  if (isLowStock(stock, branchMinStock ?? minStock)) return 'font-medium text-warning-strong';
+  return '';
+}
+
+// Shrink-to-content: without this the four trailing columns split the table's
+// slack evenly and the numbers drift far from the row they describe.
+const TIGHT_COLUMN = 'w-px whitespace-nowrap';
+
 export function ProductsPage() {
   const {
     products,
@@ -51,6 +78,8 @@ export function ProductsPage() {
     setSearch,
     categoryUuid,
     setCategoryFilter,
+    lowStockOnly,
+    setLowStockOnly,
     page,
     setPage,
     pageCount,
@@ -63,8 +92,12 @@ export function ProductsPage() {
     isTogglingStatus,
   } = useProducts();
   const categoryOptions = useCategoryOptions();
+  const packagingTypeOptions = usePackagingTypeOptions();
+  const saleAdvisoryOptions = useSaleAdvisoryOptions();
+  const brandOptions = useBrandOptions();
   const [editingProduct, setEditingProduct] = useState<ProductWithStock | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [pricingProduct, setPricingProduct] = useState<ProductWithStock | null>(null);
   const [deactivatingProduct, setDeactivatingProduct] = useState<ProductWithStock | null>(null);
 
   const form = useForm<ProductFormValues>({
@@ -85,10 +118,34 @@ export function ProductsPage() {
       code: product.code,
       name: product.name,
       description: product.description ?? '',
-      presentation: product.presentation ?? '',
       unitPrice: product.unitPrice,
       categoryUuid: product.categoryUuid ?? '',
       status: product.status,
+      baseUnit: product.baseUnit,
+      productType: product.productType,
+      saleAdvisory: product.saleAdvisory ?? '',
+      brandUuid: product.brandUuid ?? '',
+      minStock: product.minStock === null ? '' : String(product.minStock),
+    });
+    setIsModalOpen(true);
+  }
+
+  // Creating the 2nd and 3rd size of the same product otherwise means retyping
+  // every shared field — the ergonomic cost of not having Odoo's
+  // attribute-combination generator. Name and code are left empty on
+  // purpose: they must stay unique and product-specific.
+  function duplicateProduct(product: ProductWithStock) {
+    setEditingProduct(null);
+    form.reset({
+      ...EMPTY_VALUES,
+      description: product.description ?? '',
+      unitPrice: product.unitPrice,
+      categoryUuid: product.categoryUuid ?? '',
+      baseUnit: product.baseUnit,
+      productType: product.productType,
+      saleAdvisory: product.saleAdvisory ?? '',
+      brandUuid: product.brandUuid ?? '',
+      minStock: product.minStock === null ? '' : String(product.minStock),
     });
     setIsModalOpen(true);
   }
@@ -99,11 +156,15 @@ export function ProductsPage() {
     form.reset(EMPTY_VALUES);
   }
 
-  async function handleSubmit(values: ProductFormValues) {
+  async function handleSubmit(
+    values: ProductFormValues,
+    packagings: PackagingUpsertRow[],
+    removedIds: string[],
+  ) {
     const result = editingProduct
-      ? await updateProduct(editingProduct.uuid, values)
-      : await createProduct(values);
-    if (result === undefined) return;
+      ? await updateProduct(editingProduct.uuid, values, packagings, removedIds)
+      : await createProduct(values, packagings);
+    if (!result.ok) return;
     closeModal();
   }
 
@@ -120,7 +181,7 @@ export function ProductsPage() {
   async function confirmDeactivate() {
     if (!deactivatingProduct) return;
     const result = await setProductStatus(deactivatingProduct.uuid, PRODUCT_STATUS.Inactive);
-    if (result === undefined) return;
+    if (!result.ok) return;
     setDeactivatingProduct(null);
   }
 
@@ -128,6 +189,12 @@ export function ProductsPage() {
     { value: '', label: 'Todas las categorías' },
     ...categoryOptions.map((category) => ({ value: category.uuid, label: category.name })),
   ];
+
+  // An empty catalog and an over-filtered one are different situations: the
+  // first is a first-run state that should teach, the second must keep the
+  // table frame so the active filters above stay the obvious explanation.
+  const hasActiveFilters = search !== '' || categoryUuid !== '' || lowStockOnly;
+  const showFirstRunEmptyState = !isLoading && products.length === 0 && !hasActiveFilters;
 
   return (
     <PageLayout
@@ -138,20 +205,26 @@ export function ProductsPage() {
         <Pagination page={page} pageCount={pageCount} onPageChange={setPage} totalLabel={totalLabel(totalCount)} />
       }
     >
-      <Modal
+      <ProductPanel
+        product={editingProduct}
         open={isModalOpen}
         onClose={closeModal}
-        title={editingProduct ? 'Editar producto' : 'Nuevo producto'}
-      >
-        <ProductForm
-          form={form}
-          categoryOptions={categoryOptions}
-          onSubmit={handleSubmit}
-          onCancel={closeModal}
-          isEditing={editingProduct !== null}
-          isLoading={isCreating || isUpdating}
+        form={form}
+        categoryOptions={categoryOptions}
+        packagingTypeOptions={packagingTypeOptions}
+        saleAdvisoryOptions={saleAdvisoryOptions}
+        brandOptions={brandOptions}
+        onSubmit={handleSubmit}
+        isLoading={isCreating || isUpdating}
+      />
+
+      {pricingProduct && (
+        <BranchPricesPanel
+          key={pricingProduct.uuid}
+          product={pricingProduct}
+          onClose={() => setPricingProduct(null)}
         />
-      </Modal>
+      )}
 
       <ConfirmDialog
         open={deactivatingProduct !== null}
@@ -178,10 +251,23 @@ export function ProductsPage() {
           value={categoryUuid}
           onChange={(event) => setCategoryFilter(event.target.value)}
         />
+        <Button
+          variant={lowStockOnly ? 'primary' : 'secondary'}
+          aria-pressed={lowStockOnly}
+          onClick={() => setLowStockOnly(!lowStockOnly)}
+        >
+          Stock bajo
+        </Button>
       </div>
 
       {isLoading ? (
         <Skeleton lines={4} className="h-10 w-full" />
+      ) : showFirstRunEmptyState ? (
+        <EmptyState
+          icon={<BoxIcon size={22} />}
+          title="Todavía no hay productos"
+          description="Usa «Nuevo producto» para registrar el primero y poder venderlo en el punto de venta."
+        />
       ) : (
         <Table<ProductWithStock>
           columns={[
@@ -190,33 +276,70 @@ export function ProductsPage() {
               header: 'Producto',
               render: (product) => (
                 <div className="flex flex-col">
-                  <span>{product.name}</span>
+                  <span className="font-medium">{product.name}</span>
                   <span className="text-xs text-text-3">
-                    {product.code}
-                    {product.presentation ? ` · ${product.presentation}` : ''}
+                    {product.brandName ? `${product.code} · ${product.brandName}` : product.code}
                   </span>
+                  {product.saleAdvisoryName && (
+                    <span className="text-xs text-warning-strong">{product.saleAdvisoryName}</span>
+                  )}
                 </div>
               ),
             },
             {
               key: 'categoryName',
               header: 'Categoría',
+              headerClassName: TIGHT_COLUMN,
+              cellClassName: 'whitespace-nowrap',
               render: (product) => product.categoryName ?? '—',
             },
             {
               key: 'unitPrice',
               header: 'Precio',
-              render: (product) => formatPEN(product.unitPrice),
+              align: 'right',
+              headerClassName: TIGHT_COLUMN,
+              // The price this branch charges; the general one only when it differs.
+              render: (product) =>
+                product.branchUnitPrice === null ? (
+                  formatPEN(product.unitPrice)
+                ) : (
+                  <div className="flex flex-col">
+                    <span>{formatPEN(product.branchUnitPrice)}</span>
+                    <span className="text-xs text-text-3">General {formatPEN(product.unitPrice)}</span>
+                  </div>
+                ),
             },
             {
               key: 'stock',
               header: 'Stock',
               align: 'right',
-              render: (product) => product.stock,
+              headerClassName: TIGHT_COLUMN,
+              cellClassName: stockClassName,
+              // Quantity carries the signal; the unit is context, so it recedes
+              // instead of competing on every row.
+              // The separator is a real space, not a margin: an accessible name
+              // built from adjacent text nodes would otherwise read "42unidades".
+              render: (product) =>
+                product.isHandled ? (
+                  <>
+                    {product.stock}{' '}
+                    <span className="text-xs font-normal text-text-3">
+                      {quantityUnitLabel(product.stock, product.baseUnit)}
+                    </span>
+                    {product.expiredStock > 0 && (
+                      <span className="block text-xs font-normal text-danger">
+                        + {formatQuantity(product.expiredStock, product.baseUnit)} por retirar (vencido)
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-xs text-text-3">No se maneja en esta sede</span>
+                ),
             },
             {
               key: 'status',
               header: 'Estado',
+              headerClassName: TIGHT_COLUMN,
               render: (product) => (
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[product.status]}`}
@@ -229,21 +352,42 @@ export function ProductsPage() {
               key: 'actions',
               header: '',
               align: 'right',
+              headerClassName: TIGHT_COLUMN,
               render: (product) => {
-                const toggleLabel =
-                  product.status === PRODUCT_STATUS.Active
-                    ? `Desactivar ${product.name}`
-                    : `Activar ${product.name}`;
+                // Opposite actions need opposite glyphs: a single ban icon for
+                // both read as "blocked" even on the row that would re-enable
+                // the product.
+                const isActive = product.status === PRODUCT_STATUS.Active;
                 return (
                   <div className="flex justify-end gap-2">
                     <IconButton
                       icon={<PencilIcon />}
                       label={`Editar ${product.name}`}
+                      variant="outline"
                       onClick={() => startEdit(product)}
                     />
                     <IconButton
-                      icon={<BanIcon />}
-                      label={toggleLabel}
+                      icon={<LayersIcon />}
+                      label={`Presentaciones de ${product.name}`}
+                      variant="outline"
+                      onClick={() => startEdit(product)}
+                    />
+                    <IconButton
+                      icon={<MapPinIcon size={16} />}
+                      label={`Precios por sede de ${product.name}`}
+                      variant="outline"
+                      onClick={() => setPricingProduct(product)}
+                    />
+                    <IconButton
+                      icon={<CopyIcon />}
+                      label={`Duplicar ${product.name}`}
+                      variant="outline"
+                      onClick={() => duplicateProduct(product)}
+                    />
+                    <IconButton
+                      icon={isActive ? <BanIcon /> : <CheckIcon />}
+                      label={`${isActive ? 'Desactivar' : 'Activar'} ${product.name}`}
+                      variant="outline"
                       isLoading={isTogglingStatus}
                       onClick={() => toggleStatus(product)}
                     />
@@ -254,7 +398,12 @@ export function ProductsPage() {
           ]}
           rows={products}
           getRowKey={(product) => product.uuid}
-          emptyMessage="Todavía no se registraron productos."
+          rowClassName={(product) => (product.status === PRODUCT_STATUS.Active ? '' : 'text-text-2')}
+          emptyMessage={
+            lowStockOnly
+              ? 'Ningún producto con stock bajo.'
+              : 'Ningún producto coincide con la búsqueda o la categoría.'
+          }
         />
       )}
     </PageLayout>

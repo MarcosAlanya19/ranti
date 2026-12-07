@@ -13,10 +13,13 @@ const mockUsePendingAlertsPreview = vi.fn();
 const mockUseIsDesktop = vi.fn(() => true);
 const mockUseAuth = vi.fn();
 const mockUseRoleLabel = vi.fn();
+const mockUseAssignedBranches = vi.fn(() => [{ uuid: 'b1', name: 'Sucursal Centro' }]);
+const mockSelectBranch = vi.fn();
 
 vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => mockUseAuth(),
   useBranchName: () => 'Sucursal Centro',
+  useAssignedBranches: () => mockUseAssignedBranches(),
   useRoleLabel: () => mockUseRoleLabel(),
 }));
 
@@ -24,16 +27,27 @@ function mockProfile(role: 'admin' | 'seller') {
   mockUseAuth.mockReturnValue({
     profile: { uuid: 'u1', branchUuid: 'b1', role, fullName: 'Ana Torres' },
     signOut: mockSignOut,
+    selectBranch: mockSelectBranch,
   });
   mockUseRoleLabel.mockReturnValue(role === 'admin' ? 'Administrador' : 'Vendedor');
 }
 
 vi.mock('@/features/alerts/hooks', () => ({
+  usePendingAlerts: () => ({ alerts: [], isLoading: false }),
   usePendingAlertsCount: () => mockUsePendingAlertsCount() as number,
   usePendingAlertsPreview: () => mockUsePendingAlertsPreview(),
 }));
 
+const mockUseLowStockProducts = vi.fn();
+vi.mock('@/features/products/hooks', () => ({
+  LOW_STOCK_SEARCH: '?stock=bajo',
+  useLowStockProducts: () => ({ products: mockUseLowStockProducts() as unknown, isLoading: false }),
+}));
+
 vi.mock('@powersync/react', () => ({
+  // FailedUploadsWarning reads the local-only failed_uploads table; zero rows
+  // is the normal state these suites assert against.
+  useQuery: () => ({ data: [{ failed_count: 0 }], isLoading: false }),
   useStatus: () => ({
     connected: true,
     dataFlowStatus: { uploading: false, downloading: false },
@@ -52,6 +66,7 @@ const NAV = {
   sales: 'Punto de venta',
   products: 'Productos',
   categories: 'Categorías',
+  brands: 'Marcas',
   stock: 'Stock',
   entries: 'Entradas',
   adjustments: 'Ajustes',
@@ -89,6 +104,7 @@ describe('AppLayout', () => {
   beforeEach(() => {
     mockUsePendingAlertsCount.mockReturnValue(0);
     mockUsePendingAlertsPreview.mockReturnValue([]);
+    mockUseLowStockProducts.mockReturnValue([]);
     mockUseIsDesktop.mockReturnValue(true);
     mockProfile('admin');
     localStorage.clear();
@@ -177,6 +193,18 @@ describe('AppLayout', () => {
     expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
   });
 
+  it('keeps the sidebar open on desktop when a menu is closed by clicking outside', async () => {
+    const { container } = renderLayout();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+    expect(screen.getByText('No hay alertas pendientes')).toBeInTheDocument();
+
+    await user.click(container.querySelector('.fixed.inset-0')!);
+
+    expect(screen.queryByText('No hay alertas pendientes')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
+  });
+
   it('keeps the sidebar open after navigating on desktop', async () => {
     renderLayout();
     const user = userEvent.setup();
@@ -252,10 +280,10 @@ describe('AppLayout', () => {
     expect(screen.getByText('No hay alertas pendientes')).toBeInTheDocument();
   });
 
-  it('lists pending alerts with days remaining in the bell dropdown and links to Alertas', async () => {
+  it('lists pending alerts with days remaining in the bell dropdown and links to Stock', async () => {
     mockUsePendingAlertsPreview.mockReturnValue([
-      { uuid: 'a1', productName: 'Paracetamol 500mg', daysRemaining: 15 },
-      { uuid: 'a2', productName: 'Ibuprofeno 400mg', daysRemaining: -2 },
+      { batchUuid: 'a1', productName: 'Paracetamol 500mg', daysRemaining: 15 },
+      { batchUuid: 'a2', productName: 'Ibuprofeno 400mg', daysRemaining: -2 },
     ]);
     const user = userEvent.setup();
     renderLayout();
@@ -265,10 +293,39 @@ describe('AppLayout', () => {
     expect(screen.getByText('Paracetamol 500mg')).toBeInTheDocument();
     expect(screen.getByText('15 días')).toBeInTheDocument();
     expect(screen.getByText('Vencido hace 2 días')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver todas las alertas' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Ver lotes por vencer' })).toHaveAttribute(
       'href',
       ROUTES.STOCK,
     );
+  });
+
+  it('warns in the bell about products that ran out or are running low', async () => {
+    mockUsePendingAlertsCount.mockReturnValue(3);
+    mockUseLowStockProducts.mockReturnValue([
+      { uuid: 'p1', name: 'Alcohol', baseUnit: 'unidad', stock: 0 },
+      { uuid: 'p2', name: 'Gasa', baseUnit: 'unidad', stock: 4 },
+    ]);
+    const user = userEvent.setup();
+    const { unmount } = renderLayout();
+    const bell = screen.getByRole('button', { name: 'Notificaciones' });
+    expect(within(bell).getByText('5')).toBeInTheDocument();
+
+    await user.click(bell);
+    const section = within(screen.getByRole('region', { name: 'Por reponer' }));
+    expect(section.getByText('Alcohol').parentElement).toHaveTextContent('Agotado');
+    expect(section.getByText('Gasa').parentElement).toHaveTextContent('Stock: 4 unidades');
+    expect(screen.getByRole('link', { name: 'Ver productos por reponer' })).toHaveAttribute(
+      'href',
+      `${ROUTES.PRODUCTS}?stock=bajo`,
+    );
+    unmount();
+
+    // A seller cannot open Productos but reads the same list.
+    mockProfile('seller');
+    renderLayout();
+    await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+    expect(screen.getByText('Agotado')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver productos por reponer' })).not.toBeInTheDocument();
   });
 
   it('closes the open dropdown when Escape is pressed', async () => {
@@ -358,5 +415,34 @@ describe('AppLayout', () => {
     await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
 
     expect(screen.queryByText('Ana Torres')).not.toBeInTheDocument();
+  });
+});
+
+describe('branch selector', () => {
+  beforeEach(() => {
+    mockUsePendingAlertsCount.mockReturnValue(0);
+    mockUsePendingAlertsPreview.mockReturnValue([]);
+    mockProfile('seller');
+  });
+
+  it('is not offered to a user with a single branch', async () => {
+    renderLayout();
+    await openUserMenu();
+
+    expect(screen.queryByRole('group', { name: 'Cambiar de sede' })).not.toBeInTheDocument();
+  });
+
+  it('switches branch from the user menu', async () => {
+    mockUseAssignedBranches.mockReturnValue([
+      { uuid: 'b1', name: 'Sede Centro' },
+      { uuid: 'b2', name: 'Sede Mercado' },
+    ]);
+    renderLayout();
+    const user = await openUserMenu();
+
+    expect(screen.getByRole('button', { name: 'Sede Centro' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Sede Mercado' }));
+
+    expect(mockSelectBranch).toHaveBeenCalledWith('b2');
   });
 });

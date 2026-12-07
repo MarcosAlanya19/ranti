@@ -1,5 +1,6 @@
 import type { ChangeEvent, ReactNode } from 'react';
 import { useState } from 'react';
+import { FIELD_CLASSES } from '@/shared/components/fieldClasses';
 import { useDebouncedCallback } from '@/shared/hooks';
 
 interface SearchFieldProps {
@@ -41,7 +42,7 @@ export function SearchField({
         placeholder={placeholder}
         autoFocus={autoFocus}
         aria-label={ariaLabel}
-        className={`w-full rounded-md border border-border py-2 text-text focus:border-primary-600 focus:outline-none ${icon ? 'pl-9 pr-3' : 'px-3'}`}
+        className={`w-full ${FIELD_CLASSES} ${icon ? 'pl-9 pr-3' : 'px-3'}`}
       />
       {icon && (
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2 text-text-3">

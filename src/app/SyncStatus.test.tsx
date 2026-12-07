@@ -34,7 +34,7 @@ describe('SyncStatus', () => {
     expect(screen.getByText('Sincronizando…')).toBeInTheDocument();
   });
 
-  it('renders the synced state with the last-synced time when connected and idle', () => {
+  it('renders the synced state, keeping the last-synced time in the tooltip only', () => {
     mockUseStatus.mockReturnValue({
       connected: true,
       dataFlowStatus: { uploading: false, downloading: false },
@@ -43,7 +43,8 @@ describe('SyncStatus', () => {
 
     render(<SyncStatus />);
 
-    expect(screen.getByText(/Sincronizado/)).toBeInTheDocument();
-    expect(screen.getByText(/11 jul\. 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Sincronizado')).toBeInTheDocument();
+    expect(screen.queryByText(/11 jul\. 2026/)).not.toBeInTheDocument();
+    expect(screen.getByTitle(/Última sincronización: .*11 jul\. 2026/)).toBeInTheDocument();
   });
 });

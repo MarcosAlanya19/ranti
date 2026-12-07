@@ -27,6 +27,7 @@ export function assertKnownTable(table: string): SupabaseTableName {
 // and PostgREST rejects JSON numbers for them — coerce on upload.
 const BOOLEAN_COLUMNS: Readonly<Partial<Record<SupabaseTableName, readonly string[]>>> = {
   [TABLES.EXPIRY_ALERTS]: ['acknowledged'],
+  [TABLES.PRODUCT_PACKAGINGS]: ['for_purchase', 'for_sale'],
 };
 
 function coerceBooleanColumns(table: SupabaseTableName, data: Record<string, unknown>): Record<string, unknown> {
@@ -80,16 +81,33 @@ export function toUploadOperation(entry: UploadCrudEntry): UploadOperation {
   }
 }
 
-// 23505 on retry = row already applied, treat as success. Class 22/23
+// 23505 on the primary key of a retry = row already applied, treat as success. Class 22/23
 // (other) and 42501 (RLS) are permanent — never retry.
+//
+// PGRST204/205 (unknown column / unknown table) are PostgREST codes, not
+// Postgres ones, and are just as permanent: the same payload against the same
+// schema can never succeed. Treating them as retryable once wedged a queued
+// transaction at the head of the FIFO upload queue, silently blocking every
+// later write while the UI still showed "Sincronizando…". Discarding is the
+// lesser evil — a client writing columns the server does not have is already
+// running code that no longer matches its database.
 const DUPLICATE_KEY_CODE = '23505';
-const FATAL_CODE_PATTERNS = [/^22\d{3}$/, /^23\d{3}$/, /^42501$/];
+const FATAL_CODE_PATTERNS = [/^22\d{3}$/, /^23\d{3}$/, /^42501$/, /^PGRST20[45]$/];
 
-export function isDuplicateKeyError(code: string | null | undefined): boolean {
-  return code === DUPLICATE_KEY_CODE;
+export interface PostgrestLikeError {
+  code?: string | null;
+  message?: string | null;
+}
+
+// The row of a retry is already there when its PRIMARY KEY (a uuid made on this device)
+// repeats. A 23505 on any other constraint — two products with one code, two brands with
+// one name — is a different row the server refused: calling that a success would leave
+// it on this device only until the next sync erased it, without a word.
+export function isAlreadyApplied(error: PostgrestLikeError): boolean {
+  return error.code === DUPLICATE_KEY_CODE && /_pkey"/.test(error.message ?? '');
 }
 
 export function isFatalPostgrestError(code: string | null | undefined): boolean {
-  if (!code || isDuplicateKeyError(code)) return false;
+  if (!code) return false;
   return FATAL_CODE_PATTERNS.some((pattern) => pattern.test(code));
 }

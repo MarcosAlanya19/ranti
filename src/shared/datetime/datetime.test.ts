@@ -32,6 +32,10 @@ describe('formatDate', () => {
   it('stays on the previous Lima day for a late-UTC instant', () => {
     expect(formatDate('2026-07-12T02:00:00.000Z')).toBe('11 jul. 2026');
   });
+
+  it('keeps the calendar day of a date-only string', () => {
+    expect(formatDate('2026-06-01')).toBe('1 jun. 2026');
+  });
 });
 
 describe('partOfDay', () => {

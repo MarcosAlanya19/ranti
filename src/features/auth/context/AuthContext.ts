@@ -4,7 +4,10 @@ import type { Profile } from '../domain/profile';
 
 export interface AuthContextValue {
   status: AuthStatus;
+  // branchUuid is the branch the user is WORKING in: the one chosen with selectBranch
+  // if they have several, their own otherwise.
   profile: Profile | null;
+  selectBranch: (branchUuid: string) => void;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   // Re-reads the local profile row — called after a successful profile edit

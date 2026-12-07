@@ -8,6 +8,7 @@ import { Table } from '@/shared/components/Table';
 import { Button } from '@/shared/components/ui';
 import { MOVEMENT_TYPES } from '@/shared/constants';
 import { formatDateTime } from '@/shared/datetime';
+import { formatSignedQuantity } from '@/shared/units';
 import { AdjustmentForm } from '../AdjustmentForm';
 
 const TYPE_LABEL: Record<AdjustmentHistoryLine['movementType'], string> = {
@@ -17,7 +18,7 @@ const TYPE_LABEL: Record<AdjustmentHistoryLine['movementType'], string> = {
 
 // Component-layer mapping (repository stays label/color-free, see DESIGN_NOTES.md).
 const TYPE_BADGE_CLASSES: Record<AdjustmentHistoryLine['movementType'], string> = {
-  [MOVEMENT_TYPES.Adjustment]: 'bg-warning/10 text-warning',
+  [MOVEMENT_TYPES.Adjustment]: 'bg-warning/10 text-warning-strong',
   [MOVEMENT_TYPES.Shrinkage]: 'bg-danger/10 text-danger',
 };
 
@@ -62,8 +63,8 @@ export function AdjustmentsPage() {
               key: 'quantity',
               header: 'Cantidad',
               render: (entry) => (
-                <span className={`font-medium ${entry.quantity < 0 ? 'text-danger' : 'text-success'}`}>
-                  {entry.quantity > 0 ? `+${entry.quantity}` : entry.quantity}
+                <span className={`font-medium ${entry.quantity < 0 ? 'text-danger' : 'text-success-strong'}`}>
+                  {formatSignedQuantity(entry.quantity, entry.baseUnit)}
                 </span>
               ),
             },

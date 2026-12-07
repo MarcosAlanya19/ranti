@@ -12,6 +12,8 @@ export interface BuildMovementParams {
   quantity: number;
   userUuid: string;
   referenceUuid?: string;
+  // What this entry paid per unit. Purchase entries only.
+  unitCost?: number;
 }
 
 export interface InventoryMovementInput {
@@ -22,6 +24,7 @@ export interface InventoryMovementInput {
   quantity: number;
   userUuid: string;
   referenceUuid: string | null;
+  unitCost: number | null;
 }
 
 // Signs the kardex quantity by type: purchase_entry keeps a positive input, shrinkage
@@ -29,6 +32,15 @@ export interface InventoryMovementInput {
 export function buildMovement(params: BuildMovementParams): InventoryMovementInput {
   if (params.quantity === 0) {
     throw new Error('Movement quantity cannot be zero');
+  }
+
+  if (params.unitCost !== undefined) {
+    if (params.type !== MOVEMENT_TYPES.PurchaseEntry) {
+      throw new Error(`Only a purchase entry carries a unit cost, got ${params.type}`);
+    }
+    if (params.unitCost < 0) {
+      throw new Error(`Unit cost cannot be negative, got ${params.unitCost}`);
+    }
   }
 
   let signedQuantity: number;
@@ -58,5 +70,6 @@ export function buildMovement(params: BuildMovementParams): InventoryMovementInp
     quantity: signedQuantity,
     userUuid: params.userUuid,
     referenceUuid: params.referenceUuid ?? null,
+    unitCost: params.unitCost ?? null,
   };
 }

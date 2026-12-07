@@ -1,16 +1,19 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { ALERT_SEVERITY, alertSeverity } from '@/features/alerts/domain';
-import type { AlertSeverity } from '@/features/alerts/domain';
 import { usePendingAlertsCount, usePendingAlertsPreview } from '@/features/alerts/hooks';
-import { useAuth, useBranchName, useRoleLabel } from '@/features/auth/hooks';
+import { useAssignedBranches, useAuth, useBranchName, useRoleLabel } from '@/features/auth/hooks';
+import { useLowStockProducts } from '@/features/products/hooks';
 import { BRANDING } from '@/shared/branding';
 import { Button, Logo, Text } from '@/shared/components/ui';
 import { ROLES, ROUTES } from '@/shared/constants';
 import { useIsDesktop, useTheme } from '@/shared/hooks';
+import { BellMenu } from './BellMenu';
+import { EntryNotice } from './EntryNotice';
+import { FailedUploadsWarning } from './FailedUploadsWarning';
 import {
   ArrowDownTrayIcon,
   BellIcon,
+  BoxIcon,
   CartIcon,
   ChartIcon,
   ChevronDownIcon,
@@ -22,22 +25,10 @@ import {
   SlidersIcon,
   StackIcon,
   TagIcon,
+  UsersIcon,
 } from './icons';
 import { StoragePersistenceWarning } from './StoragePersistenceWarning';
 import { SyncStatus } from './SyncStatus';
-
-const BELL_PREVIEW_SEVERITY_CLASSES: Record<AlertSeverity, string> = {
-  [ALERT_SEVERITY.Danger]: 'bg-danger/15 text-danger',
-  [ALERT_SEVERITY.Warning]: 'bg-warning/15 text-warning',
-  [ALERT_SEVERITY.Success]: 'bg-success/15 text-success',
-  [ALERT_SEVERITY.None]: 'bg-nav-active text-nav-text-2',
-};
-
-function daysRemainingLabel(daysRemaining: number): string {
-  return daysRemaining < 0
-    ? `Vencido hace ${Math.abs(daysRemaining)} días`
-    : `${daysRemaining} días`;
-}
 
 type NavIcon = ComponentType<{ size?: number }>;
 
@@ -80,6 +71,12 @@ const NAV_GROUPS: SidebarNavGroup[] = [
         adminOnly: true,
       },
       {
+        to: ROUTES.BRANDS,
+        title: 'Marcas',
+        Icon: BoxIcon,
+        adminOnly: true,
+      },
+      {
         to: ROUTES.STOCK,
         title: 'Stock',
         Icon: StackIcon,
@@ -115,6 +112,23 @@ const NAV_GROUPS: SidebarNavGroup[] = [
         to: ROUTES.DASHBOARD,
         title: 'Dashboard',
         Icon: ChartIcon,
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    label: 'Administración',
+    items: [
+      {
+        to: ROUTES.WORKERS,
+        title: 'Trabajadores',
+        Icon: UsersIcon,
+        adminOnly: true,
+      },
+      {
+        to: ROUTES.BRANCHES,
+        title: 'Sedes',
+        Icon: MapPinIcon,
         adminOnly: true,
       },
     ],
@@ -182,11 +196,14 @@ function initials(fullName?: string): string {
 }
 
 export function AppLayout() {
-  const { profile, signOut } = useAuth();
+  const { profile, selectBranch, signOut } = useAuth();
+  const assignedBranches = useAssignedBranches(profile?.uuid);
   const branchName = useBranchName(profile?.branchUuid);
   const roleLabel = useRoleLabel(profile?.role);
   const pendingAlertsCount = usePendingAlertsCount();
   const pendingAlertsPreview = usePendingAlertsPreview();
+  const { products: lowStock } = useLowStockProducts();
+  const bellCount = pendingAlertsCount + lowStock.length;
   const { theme, toggleTheme } = useTheme();
   const isDesktop = useIsDesktop();
 
@@ -206,7 +223,8 @@ export function AppLayout() {
   function closeMenus() {
     setAvatarOpen(false);
     setBellOpen(false);
-    setSidebarOpen(false);
+    // On desktop the sidebar is part of the page, not a menu over it.
+    closeSidebarOnMobile();
   }
 
   function closeSidebarOnMobile() {
@@ -228,9 +246,18 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-text">
+      {profile && (
+        <EntryNotice
+          key={profile.branchUuid}
+          userUuid={profile.uuid}
+          branchUuid={profile.branchUuid}
+          branchName={branchName}
+          canOpenProducts={isAdmin}
+        />
+      )}
       {showBackdrop && (
         <div
-          className={`fixed inset-0 z-20 ${sidebarOpen ? 'animate-backdrop-in bg-slate-900/30 motion-reduce:animate-none' : ''}`}
+          className={`fixed inset-0 z-20 ${overlaySidebarOpen ? 'animate-backdrop-in bg-backdrop/50 motion-reduce:animate-none' : ''}`}
           onClick={closeMenus}
         />
       )}
@@ -273,53 +300,24 @@ export function AppLayout() {
                 }}
               >
                 <BellIcon />
-                {pendingAlertsCount > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white">
-                    {pendingAlertsCount}
+                {bellCount > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-on-danger">
+                    {bellCount}
                   </span>
                 )}
               </Button>
 
               {bellOpen && (
-                <div className="absolute right-0 top-11 z-10 w-72 origin-top-right animate-dropdown-in overflow-hidden rounded-xl border border-nav-border bg-nav-2 shadow-lg motion-reduce:animate-none">
-                  <div className="flex flex-col gap-0.5 p-1.5">
-                    {pendingAlertsPreview.length === 0 ? (
-                      <Text
-                        as="p"
-                        variant="label"
-                        className="px-2.5 py-3 text-center font-normal text-nav-text-2!"
-                      >
-                        No hay alertas pendientes
-                      </Text>
-                    ) : (
-                      pendingAlertsPreview.map((alert) => (
-                        <div
-                          key={alert.uuid}
-                          className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2"
-                        >
-                          <span className="min-w-0 flex-1 truncate text-sm text-nav-text">
-                            {alert.productName}
-                          </span>
-                          <span
-                            className={`flex-none rounded-full px-2 py-0.5 text-xs font-medium ${BELL_PREVIEW_SEVERITY_CLASSES[alertSeverity(alert.daysRemaining)]}`}
-                          >
-                            {daysRemainingLabel(alert.daysRemaining)}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <NavLink
-                    to={ROUTES.STOCK}
-                    onClick={closeMenus}
-                    className="block border-t border-nav-border px-3 py-2 text-center text-sm font-medium text-nav-text hover:bg-nav-active"
-                  >
-                    Ver todas las alertas
-                  </NavLink>
-                </div>
+                <BellMenu
+                  expiryAlerts={pendingAlertsPreview}
+                  lowStock={lowStock}
+                  canOpenProducts={isAdmin}
+                  onNavigate={closeMenus}
+                />
               )}
             </div>
 
+            <FailedUploadsWarning />
             <StoragePersistenceWarning />
             <SyncStatus />
 
@@ -369,6 +367,34 @@ export function AppLayout() {
                       )}
                     </div>
                   </div>
+                  {assignedBranches.length > 1 && (
+                    <div
+                      role="group"
+                      aria-label="Cambiar de sede"
+                      className="flex flex-col gap-0.5 border-b border-nav-border p-1.5"
+                    >
+                      {assignedBranches.map((branch) => {
+                        const isCurrent = branch.uuid === profile?.branchUuid;
+                        return (
+                          <button
+                            key={branch.uuid}
+                            type="button"
+                            aria-pressed={isCurrent}
+                            onClick={() => {
+                              selectBranch(branch.uuid);
+                              setAvatarOpen(false);
+                            }}
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-nav-active ${
+                              isCurrent ? 'bg-nav-active font-medium text-nav-text' : 'text-nav-text-2'
+                            }`}
+                          >
+                            <MapPinIcon size={13} />
+                            {branch.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="flex flex-col gap-0.5 p-1.5">
                     <Link
                       to={ROUTES.PROFILE}
@@ -434,7 +460,9 @@ export function AppLayout() {
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col gap-6 px-5 py-6">
-          <Outlet />
+          {/* Remounts on a branch change: a half-filled form or cart of one branch must
+              never be saved in another. */}
+          <Outlet key={profile?.branchUuid} />
         </main>
       </div>
     </div>

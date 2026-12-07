@@ -20,6 +20,7 @@ const mockUseIsDesktop = vi.fn(() => true);
 vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => mockUseAuth(),
   useBranchName: () => 'Sucursal Centro',
+  useAssignedBranches: () => [],
   useRoleLabel: () => 'Rol',
   AUTH_STATUS,
 }));
@@ -34,6 +35,7 @@ vi.mock('@/features/auth/components', async (importOriginal) => {
 });
 
 vi.mock('@/features/alerts/hooks', () => ({
+  usePendingAlerts: () => ({ alerts: [], isLoading: false }),
   usePendingAlertsCount: () => 0,
   usePendingAlertsPreview: () => [],
 }));
@@ -45,6 +47,7 @@ vi.mock('@/shared/hooks', async (importOriginal) => {
 
 vi.mock('@powersync/react', () => ({
   PowerSyncContext: createContext(null),
+  useQuery: () => ({ data: [{ failed_count: 0 }], isLoading: false }),
   useStatus: () => ({
     connected: true,
     dataFlowStatus: { uploading: false, downloading: false },
@@ -58,6 +61,10 @@ vi.mock('@/lib/powersync', () => ({
   disconnectPowerSync: () => Promise.resolve(),
 }));
 
+vi.mock('@/features/uploads/components', () => ({ FailedUploadsPage: () => <div>Failed uploads page</div> }));
+vi.mock('@/features/branches/components', () => ({ BranchesPage: () => <div>Branches page</div> }));
+vi.mock('@/features/workers/components', () => ({ WorkersPage: () => <div>Workers page</div> }));
+vi.mock('@/features/brands/components', () => ({ BrandsPage: () => <div>Brands page</div> }));
 vi.mock('@/features/categories/components', () => ({
   CategoriesPage: () => <div>Categories page</div>,
 }));
@@ -91,10 +98,14 @@ const PAGE_LABEL: Record<string, string> = {
   [ROUTES.ENTRIES]: 'Entries page',
   [ROUTES.KARDEX]: 'Kardex page',
   [ROUTES.PROFILE]: 'Profile page',
+  [ROUTES.FAILED_UPLOADS]: 'Failed uploads page',
   [ROUTES.ADJUSTMENTS]: 'Adjustments page',
   [ROUTES.AUDIT]: 'Audit page',
   [ROUTES.PRODUCTS]: 'Products page',
   [ROUTES.CATEGORIES]: 'Categories page',
+  [ROUTES.BRANDS]: 'Brands page',
+  [ROUTES.WORKERS]: 'Workers page',
+  [ROUTES.BRANCHES]: 'Branches page',
   [ROUTES.DASHBOARD]: 'Dashboard page',
 };
 
@@ -104,6 +115,7 @@ const SELLER_ALLOWED_ROUTES = [
   ROUTES.ENTRIES,
   ROUTES.KARDEX,
   ROUTES.PROFILE,
+  ROUTES.FAILED_UPLOADS,
 ];
 
 const ADMIN_ONLY_ROUTES = [
@@ -111,6 +123,9 @@ const ADMIN_ONLY_ROUTES = [
   ROUTES.AUDIT,
   ROUTES.PRODUCTS,
   ROUTES.CATEGORIES,
+  ROUTES.BRANDS,
+  ROUTES.WORKERS,
+  ROUTES.BRANCHES,
   ROUTES.DASHBOARD,
 ];
 

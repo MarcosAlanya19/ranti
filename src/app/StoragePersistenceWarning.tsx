@@ -10,7 +10,7 @@ export function StoragePersistenceWarning() {
 
   return (
     <span
-      className="flex h-9 w-9 flex-none items-center justify-center text-warning"
+      className="flex h-9 w-9 flex-none items-center justify-center text-nav-warning"
       title="Almacenamiento sin persistencia: datos locales sin sincronizar podrían perderse"
     >
       <WarningTriangleIcon size={16} />

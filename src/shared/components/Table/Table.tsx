@@ -23,9 +23,12 @@ interface TableProps<T> {
 // Shared by header <th> and body <td>: right-aligned columns are almost
 // always numeric (prices, counts, stock), so tabular-nums rides along with
 // the alignment instead of every consumer re-declaring it per cell.
+// whitespace-nowrap is part of that contract: a number split across two lines
+// ("S/" above "6.00") destroys the column's scan line, and it's what a
+// shrink-to-content width hint on the <th> would otherwise cause.
 const ALIGN_CLASSES: Record<NonNullable<TableColumn<unknown>['align']>, string> = {
   left: 'text-left',
-  right: 'text-right tabular-nums',
+  right: 'text-right tabular-nums whitespace-nowrap',
   center: 'text-center',
 };
 
@@ -51,7 +54,7 @@ export function Table<T>({
 }: TableProps<T>) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
         <div className="flex justify-center px-6 py-12 text-sm text-text-2">{emptyMessage}</div>
       </div>
     );
@@ -65,13 +68,16 @@ export function Table<T>({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
+    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr
               className={joinClasses(
-                'border-b border-border bg-surface-2 text-xs font-medium text-text-3',
+                // border-strong, not border: the header is the table's baseline
+                // and needs to read as a rule, not a hairline. text-2 over
+                // text-3 so column labels are legible rather than decorative.
+                'border-b border-border-strong bg-surface-2 text-xs font-medium text-text-2',
                 headClassName,
               )}
             >
@@ -91,15 +97,23 @@ export function Table<T>({
           <tbody>
             {rows.map((row, index) => {
               const isLastRow = index === rows.length - 1;
+              const customClassName = resolveClassName(rowClassName, row);
               return (
                 <tr
                   key={getRowKey(row)}
                   className={joinClasses(
                     !isLastRow && 'border-b border-border',
-                    'transition-colors hover:bg-surface-2/60',
+                    // Zebra banding is a reading aid, not decoration: these rows
+                    // can run past 1500px, and a 1px border alone is not
+                    // enough to carry the eye from a name to its far-right
+                    // numbers. hover is forced (`!`) because Tailwind's variant
+                    // emission order isn't guaranteed to put it after `even:`.
+                    // A row with its own background (an urgent batch) keeps it.
+                    !customClassName.includes('bg-') && 'even:bg-surface-2/40',
+                    'transition-colors hover:bg-surface-2!',
                     onRowClick &&
                       'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                    resolveClassName(rowClassName, row),
+                    customClassName,
                   )}
                   {...(onRowClick
                     ? {

@@ -1,6 +1,7 @@
 export * from './ConfirmDialog';
 export * from './Drawer';
 export * from './EmptyState';
+export * from './Input';
 export * from './Modal';
 export * from './PageLayout';
 export * from './Pagination';

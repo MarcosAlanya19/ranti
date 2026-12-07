@@ -12,7 +12,7 @@ interface EmptyStateProps {
 // list) whenever it has zero rows, so every empty list reads the same way.
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-6 py-16 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong bg-surface px-6 py-16 text-center">
       {icon && (
         <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-text-3">
           {icon}

@@ -10,6 +10,7 @@ import { MOVEMENT_TYPES } from '@/shared/constants';
 import type { MovementType } from '@/shared/constants';
 import { formatDate } from '@/shared/datetime';
 import { useSearchParamState } from '@/shared/hooks';
+import { BASE_UNITS, unitLabel } from '@/shared/units';
 import { ProductPicker } from '../ProductPicker';
 
 type KardexRowWithTotal = KardexEntry & { runningTotal: number };
@@ -22,9 +23,9 @@ const MOVEMENT_LABEL: Record<MovementType, string> = {
 };
 
 const MOVEMENT_BADGE_CLASSES: Record<MovementType, string> = {
-  [MOVEMENT_TYPES.PurchaseEntry]: 'bg-success/10 text-success',
+  [MOVEMENT_TYPES.PurchaseEntry]: 'bg-success/10 text-success-strong',
   [MOVEMENT_TYPES.Sale]: 'bg-surface-2 text-text-2',
-  [MOVEMENT_TYPES.Adjustment]: 'bg-warning/10 text-warning',
+  [MOVEMENT_TYPES.Adjustment]: 'bg-warning/10 text-warning-strong',
   [MOVEMENT_TYPES.Shrinkage]: 'bg-danger/10 text-danger',
 };
 
@@ -50,6 +51,11 @@ export function KardexView() {
     setProductUuid(product.uuid);
   }
 
+  function handleClearProduct() {
+    setSelectedProduct(null);
+    setProductUuid('');
+  }
+
   const { sql, parameters } = getKardex(productUuid, profile?.branchUuid ?? '');
   const { data, isLoading } = useQuery(sql, parameters);
   const entries = productUuid ? withRunningTotal(data.map(mapKardexRow)) : [];
@@ -58,11 +64,12 @@ export function KardexView() {
   const { sql: productSql, parameters: productParameters } = productByUuidQuery(productUuid);
   const { data: productData } = useQuery(productSql, productParameters);
   const resolvedProduct = productData.map(mapProductRow)[0] ?? null;
-  const displayProduct = selectedProduct ?? resolvedProduct;
+  const displayProduct = productUuid ? (selectedProduct ?? resolvedProduct) : null;
+  const unit = unitLabel(displayProduct?.baseUnit ?? BASE_UNITS.Unidad);
 
   return (
     <div className="flex flex-col gap-4">
-      <ProductPicker selectedProduct={displayProduct} onSelect={handleSelectProduct} />
+      <ProductPicker selectedProduct={displayProduct} onSelect={handleSelectProduct} onClear={handleClearProduct} />
 
       {!productUuid ? (
         <Text as="p" variant="body">
@@ -89,10 +96,10 @@ export function KardexView() {
               { key: 'batchNumber', header: 'Lote' },
               {
                 key: 'quantity',
-                header: 'Cantidad',
+                header: `Cantidad (${unit})`,
                 render: (entry) => (entry.quantity > 0 ? `+${entry.quantity}` : entry.quantity),
               },
-              { key: 'runningTotal', header: 'Saldo' },
+              { key: 'runningTotal', header: `Saldo (${unit})` },
             ]}
             rows={entries}
             getRowKey={(entry) => entry.uuid}

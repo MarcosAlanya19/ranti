@@ -26,6 +26,13 @@ export class InsufficientStockError extends Error {
   }
 }
 
+// What is left after an allocation. Two cart lines of one product (a box and some
+// loose units) must not both take the same stock.
+export function subtractAllocations<T extends BatchStock>(batches: T[], allocations: BatchAllocation[]): T[] {
+  const taken = new Map(allocations.map((allocation) => [allocation.batchUuid, allocation.quantity]));
+  return batches.map((batch) => ({ ...batch, stock: batch.stock - (taken.get(batch.batchUuid) ?? 0) }));
+}
+
 export function pickBatchesFEFO(batches: BatchStock[], quantity: number): BatchAllocation[] {
   if (quantity <= 0) throw new Error(`Quantity must be positive, got ${quantity}`);
 

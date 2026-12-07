@@ -87,4 +87,40 @@ describe('Drawer', () => {
 
     expect(screen.getByText('Total: S/ 25.00')).toBeInTheDocument();
   });
+
+  it('defaults to the original 440px sheet when size is not given', () => {
+    render(
+      <Drawer open onClose={vi.fn()} title="Venta V-1A2B3C4D">
+        <p>Contenido</p>
+      </Drawer>,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Venta V-1A2B3C4D' }).className).toContain(
+      'sm:w-[440px]',
+    );
+  });
+
+  it('widens to the "almost full window" sheet when size is "lg"', () => {
+    render(
+      <Drawer open onClose={vi.fn()} title="Venta V-1A2B3C4D" size="lg">
+        <p>Contenido</p>
+      </Drawer>,
+    );
+
+    const panel = screen.getByRole('dialog', { name: 'Venta V-1A2B3C4D' });
+    expect(panel.className).toContain('sm:w-[min(100vw,960px)]');
+    expect(panel.className).not.toContain('sm:w-[440px]');
+  });
+
+  it('drops the sm breakpoint override entirely when size is "full"', () => {
+    render(
+      <Drawer open onClose={vi.fn()} title="Venta V-1A2B3C4D" size="full">
+        <p>Contenido</p>
+      </Drawer>,
+    );
+
+    const panel = screen.getByRole('dialog', { name: 'Venta V-1A2B3C4D' });
+    expect(panel.className).toContain('w-full');
+    expect(panel.className).not.toContain('sm:w-');
+  });
 });

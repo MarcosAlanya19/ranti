@@ -1,17 +1,28 @@
-# Daily database backup for Supabase (Postgres).
+# Daily ENCRYPTED database backup. How to configure and restore it: docs/OPERACION.md.
 #
-# This also doubles as the Supabase free-tier "keep-alive": free projects
-# pause automatically after about a week with no activity, and the pg_dump
-# query below counts as activity, so a daily run is enough to keep the
-# project awake indefinitely at no extra cost.
+# This repository is public, and anyone signed in to GitHub can download the artifacts of
+# a public repository. The dump holds emails, password hashes and every sale, so it is
+# encrypted before it leaves the runner and the plain file is never uploaded. Without
+# BACKUP_PASSPHRASE a backup is useless to everybody, including its owner.
+#
+# The secrets have new names on purpose. The first version of this file uploaded the dump
+# in the clear and read SUPABASE_DB_URL: leave that one unset, so that copy can never run.
+#
+# It doubles as the Supabase free-tier keep-alive: free projects pause after about a week
+# without activity, and pg_dump is activity. It does NOT keep PowerSync awake.
+#
+# GitHub only runs schedules from the DEFAULT branch, which must be `main`.
 name: Database backup
 
 on:
   schedule:
-    # 03:17 UTC daily — an off-peak hour, and not the top of the hour,
-    # to avoid the load spike GitHub Actions sees at :00.
+    # 03:17 UTC (22:17 in Lima), after closing time and off the top of the hour, when
+    # GitHub delays scheduled runs the most.
     - cron: '17 3 * * *'
   workflow_dispatch: {}
+
+permissions:
+  contents: read
 
 concurrency:
   group: backup-${{ github.workflow }}
@@ -19,42 +30,67 @@ concurrency:
 
 jobs:
   backup:
-    name: pg_dump Supabase
+    name: Encrypted pg_dump
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
-      - name: Verify required secret is configured
+      - name: Verify the secrets
         run: |
-          if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::error::SUPABASE_DB_URL secret is not set. Add it under repo Settings > Secrets and variables > Actions (session pooler connection string from Supabase > Settings > Database) before this workflow can back up anything." >&2
+          if [ -z "$BACKUP_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Set BACKUP_DB_URL and BACKUP_PASSPHRASE in Settings > Secrets and variables > Actions. See docs/OPERACION.md."
+            exit 1
+          fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            echo "::error::BACKUP_PASSPHRASE must have at least 20 characters: the encrypted file is public."
             exit 1
           fi
 
-      # Ubuntu's default apt repos ship an older pg_dump than Supabase's
-      # server (Postgres 15/17). pg_dump's major version must be >= the
-      # server's, so we pull the client from the official PGDG apt repo
-      # instead of relying on whatever ships with the runner image.
-      - name: Install postgresql-client 17 from the PGDG apt repo
+      # pg_dump must be at least as new as the server (Supabase runs 15 or 17), and
+      # Ubuntu's own package is older.
+      - name: Install postgresql-client 17
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-17
 
-      - name: Dump database
-        run: pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges -f backup.sql
+      # Accounts first: profiles has a foreign key to auth.users. The grants are kept
+      # (no --no-privileges): several migrations revoke access from `anon`, and a restore
+      # without them would reopen it.
+      - name: Dump
+        run: |
+          set -euo pipefail
+          DUMP=/usr/lib/postgresql/17/bin/pg_dump
+          "$DUMP" "$BACKUP_DB_URL" --no-owner --data-only --table=auth.users --table=auth.identities > accounts.sql
+          "$DUMP" "$BACKUP_DB_URL" --no-owner --schema=public > public.sql
+          # A dump that is missing the point must fail here, not on the day it is needed.
+          for table in sales inventory_movements products profiles; do
+            grep -q "^COPY public.$table " public.sql || { echo "::error::The dump has no public.$table"; exit 1; }
+          done
+          grep -q '^COPY auth.users ' accounts.sql || { echo "::error::The dump has no accounts"; exit 1; }
 
-      - name: Compress dump
-        run: gzip backup.sql
+      - name: Encrypt
+        run: |
+          set -euo pipefail
+          cat accounts.sql public.sql | gzip -9 \
+            | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+                  --output backup.sql.gz.gpg 3<<<"$BACKUP_PASSPHRASE"
+          # Prove it opens before trusting it.
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt backup.sql.gz.gpg 3<<<"$BACKUP_PASSPHRASE" \
+            | gunzip | cmp - <(cat accounts.sql public.sql)
+          rm -f accounts.sql public.sql
 
-      - name: Name artifact with today's date
+      - name: Name it with today's date
         id: date
         run: echo "value=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
-      - name: Upload backup artifact
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: supabase-backup-${{ steps.date.outputs.value }}
-          path: backup.sql.gz
-          retention-days: 14
+          name: ranti-backup-${{ steps.date.outputs.value }}
+          path: backup.sql.gz.gpg
+          if-no-files-found: error
+          retention-days: 30

@@ -100,6 +100,38 @@ export function mapBranchRow(row: BranchRow): Branch {
   return { uuid: row.id, name: row.name };
 }
 
+export function assignedBranchesQuery(userUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT b.id AS id, b.name AS name
+          FROM ${TABLES.PROFILE_BRANCHES} pb
+          JOIN ${TABLES.BRANCHES} b ON b.id = pb.branch_uuid
+          WHERE pb.profile_uuid = ?
+          ORDER BY b.name ASC`,
+    parameters: [userUuid],
+  };
+}
+
+const SELECTED_BRANCH_KEY = 'ranti:branch:';
+
+// A per-device preference, like the theme: not business data, so web storage is fine.
+export function saveSelectedBranch(userUuid: string, branchUuid: string): void {
+  try {
+    localStorage.setItem(SELECTED_BRANCH_KEY + userUuid, branchUuid);
+  } catch {
+    // Storage blocked: the choice simply does not survive a reload.
+  }
+}
+
+// The remembered branch, only while the user is still assigned to it. Writing to a
+// branch they lost would be rejected by RLS after the fact.
+export async function loadSelectedBranch(userUuid: string): Promise<string | null> {
+  const saved = localStorage.getItem(SELECTED_BRANCH_KEY + userUuid);
+  if (!saved) return null;
+  const { sql, parameters } = assignedBranchesQuery(userUuid);
+  const rows = await getPowerSync().getAll<BranchRow>(sql, parameters);
+  return rows.some((row) => row.id === saved) ? saved : null;
+}
+
 interface RoleRow {
   id: string;
   display_name: string;

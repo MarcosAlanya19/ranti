@@ -25,6 +25,14 @@ const dateFormatter = new Intl.DateTimeFormat('es-PE', {
   dateStyle: 'medium',
 });
 
+// A date-only string ('YYYY-MM-DD') is a calendar day, not an instant. Date parses
+// it as UTC midnight, which is still the PREVIOUS day in Lima.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const calendarDayFormatter = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'UTC',
+  dateStyle: 'medium',
+});
+
 const longDateFormatter = new Intl.DateTimeFormat('es-PE', {
   timeZone: LIMA_TIME_ZONE,
   weekday: 'long',
@@ -51,7 +59,8 @@ export function formatDateTime(iso: string): string {
 }
 
 export function formatDate(iso: string): string {
-  return normalizeSpaces(dateFormatter.format(new Date(iso)));
+  const formatter = DATE_ONLY.test(iso) ? calendarDayFormatter : dateFormatter;
+  return normalizeSpaces(formatter.format(new Date(iso)));
 }
 
 export function formatTodayLong(): string {
@@ -62,6 +71,11 @@ export function formatTodayLong(): string {
 export function startOfTodayIso(): string {
   const day = dayPartsFormatter.format(new Date());
   return `${day}T05:00:00.000Z`;
+}
+
+// Today in Lima as a calendar day ('YYYY-MM-DD'), comparable with an expiry date.
+export function todayIsoDate(): string {
+  return startOfTodayIso().slice(0, 10);
 }
 
 export type PartOfDay = 'morning' | 'afternoon' | 'evening';
@@ -83,6 +97,11 @@ export function compareIsoDates(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
+}
+
+// Both are calendar days. A product is still good on its expiry date.
+export function isExpired(expiryDate: string, today: string): boolean {
+  return compareIsoDates(expiryDate, today) < 0;
 }
 
 // PowerSync tables hold timestamp columns in TWO valid text formats for the

@@ -39,6 +39,7 @@ describe('AuditPage', () => {
           branchUuid: 'branch-1',
           userUuid: 'user-1',
           countedBatches: 12,
+  eligibleBatches: 20,
           lineAccuracy: 91.67,
           quantityAccuracy: 88.5,
           differences: 3,
@@ -50,7 +51,7 @@ describe('AuditPage', () => {
 
     renderPage();
 
-    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.getByText('12 de 20')).toBeInTheDocument();
     expect(screen.getByText('91.67%')).toBeInTheDocument();
     expect(screen.getByText('88.5%')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();

@@ -3,7 +3,7 @@ import {
   assertKnownTable,
   buildInsertPayload,
   buildUpdatePayload,
-  isDuplicateKeyError,
+  isAlreadyApplied,
   isFatalPostgrestError,
   toUploadOperation,
 } from '../uploadMapping';
@@ -192,21 +192,23 @@ describe('toUploadOperation', () => {
   });
 });
 
-describe('isDuplicateKeyError', () => {
-  it('recognizes Postgres unique_violation (23505)', () => {
-    expect(isDuplicateKeyError('23505')).toBe(true);
+describe('isAlreadyApplied', () => {
+  it('recognizes a retry by its repeated primary key', () => {
+    const message = 'duplicate key value violates unique constraint "sales_pkey"';
+    expect(isAlreadyApplied({ code: '23505', message })).toBe(true);
   });
 
-  it('rejects other codes', () => {
-    expect(isDuplicateKeyError('23503')).toBe(false);
-    expect(isDuplicateKeyError(null)).toBe(false);
-    expect(isDuplicateKeyError(undefined)).toBe(false);
+  it('does not take a real duplicate for a success', () => {
+    const message = 'duplicate key value violates unique constraint "products_org_code_key"';
+    expect(isAlreadyApplied({ code: '23505', message })).toBe(false);
+    expect(isAlreadyApplied({ code: '23503', message: 'x_pkey"' })).toBe(false);
+    expect(isAlreadyApplied({})).toBe(false);
   });
 });
 
 describe('isFatalPostgrestError', () => {
-  it('treats duplicate key as NOT fatal (handled as idempotent success)', () => {
-    expect(isFatalPostgrestError('23505')).toBe(false);
+  it('treats a duplicate that is not a retry as fatal (isAlreadyApplied is asked first)', () => {
+    expect(isFatalPostgrestError('23505')).toBe(true);
   });
 
   it('treats other class 23 constraint violations as fatal', () => {

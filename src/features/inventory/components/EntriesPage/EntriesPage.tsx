@@ -8,6 +8,7 @@ import { Table } from '@/shared/components/Table';
 import { Button } from '@/shared/components/ui';
 import { formatDateTime } from '@/shared/datetime';
 import { formatPEN } from '@/shared/money';
+import { formatSignedQuantity } from '@/shared/units';
 import { PurchaseEntryForm } from '../PurchaseEntryForm';
 
 export function EntriesPage() {
@@ -39,7 +40,11 @@ export function EntriesPage() {
             {
               key: 'quantity',
               header: 'Cantidad',
-              render: (entry) => <span className="font-medium text-success">{`+${entry.quantity}`}</span>,
+              render: (entry) => (
+                <span className="font-medium text-success-strong">
+                  {formatSignedQuantity(entry.quantity, entry.baseUnit)}
+                </span>
+              ),
             },
             {
               key: 'unitCost',

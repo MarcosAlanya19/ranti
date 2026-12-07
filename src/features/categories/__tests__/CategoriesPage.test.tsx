@@ -21,9 +21,9 @@ function baseHook(overrides: Record<string, unknown> = {}) {
   return {
     categories: [],
     isLoading: false,
-    createCategory: vi.fn().mockResolvedValue(undefined),
-    updateCategory: vi.fn().mockResolvedValue(undefined),
-    deleteCategory: vi.fn().mockResolvedValue(undefined),
+    createCategory: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+    updateCategory: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+    deleteCategory: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
     isCreating: false,
     isUpdating: false,
     isDeleting: false,
@@ -94,7 +94,7 @@ describe('CategoriesPage', () => {
   });
 
   it('calls createCategory with the typed values on submit', async () => {
-    const createCategory = vi.fn().mockResolvedValue(undefined);
+    const createCategory = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     mockUseCategories.mockReturnValue(baseHook({ createCategory }));
     const user = userEvent.setup();
     render(<CategoriesPage />);
@@ -108,7 +108,7 @@ describe('CategoriesPage', () => {
   });
 
   it('calls updateCategory with the category uuid on edit submit', async () => {
-    const updateCategory = vi.fn().mockResolvedValue(undefined);
+    const updateCategory = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY], updateCategory }));
     const user = userEvent.setup();
     render(<CategoriesPage />);
@@ -125,7 +125,7 @@ describe('CategoriesPage', () => {
   });
 
   it('opens a confirm dialog and calls deleteCategory when confirmed', async () => {
-    const deleteCategory = vi.fn().mockResolvedValue(undefined);
+    const deleteCategory = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY], deleteCategory }));
     const user = userEvent.setup();
     render(<CategoriesPage />);
@@ -139,7 +139,7 @@ describe('CategoriesPage', () => {
   });
 
   it('does not call deleteCategory when the confirm dialog is cancelled', async () => {
-    const deleteCategory = vi.fn().mockResolvedValue(undefined);
+    const deleteCategory = vi.fn().mockResolvedValue({ ok: true, value: undefined });
     mockUseCategories.mockReturnValue(baseHook({ categories: [CATEGORY], deleteCategory }));
     const user = userEvent.setup();
     render(<CategoriesPage />);

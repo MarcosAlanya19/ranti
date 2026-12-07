@@ -1,4 +1,4 @@
-import { compareIsoDates } from '@/shared/datetime';
+import { compareIsoDates, formatDate, isExpired } from '@/shared/datetime';
 
 export interface NewBatchInput {
   productUuid: string;
@@ -24,5 +24,24 @@ export function buildBatch(input: NewBatchInput, todayIso: string): NewBatch {
     throw new Error(`Unit cost cannot be negative, got ${input.unitCost}`);
   }
 
-  return { ...input, uuid: crypto.randomUUID() };
+  return { ...input, batchNumber: input.batchNumber.trim(), uuid: crypto.randomUUID() };
+}
+
+interface RegisteredBatch {
+  batchNumber: string;
+  expiryDate: string;
+}
+
+// Mirrors unique (product_uuid, branch_uuid, batch_number) in 001_initial_schema.sql.
+// Local SQLite does not enforce it, so a repeated batch would be accepted here and the
+// whole purchase rejected by the server. Upper and lower case name the same batch.
+export function findBatchByNumber<T extends RegisteredBatch>(batches: T[], batchNumber: string): T | undefined {
+  const normalized = batchNumber.trim().toLowerCase();
+  return batches.find((batch) => batch.batchNumber.trim().toLowerCase() === normalized);
+}
+
+export function repeatedBatchMessage({ batchNumber, expiryDate }: RegisteredBatch, today: string): string {
+  return isExpired(expiryDate, today)
+    ? `El lote ${batchNumber} ya está registrado y venció el ${formatDate(expiryDate)}. Revisa el número.`
+    : `El lote ${batchNumber} ya está registrado y vence el ${formatDate(expiryDate)}. Si es el mismo, agrégalo como lote existente.`;
 }

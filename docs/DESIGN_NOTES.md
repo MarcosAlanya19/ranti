@@ -82,12 +82,18 @@ This keeps the search box's live-typing behavior a pure function of `sql`/`param
 passed into `useQuery` — no debounce `useEffect` needed, since `useQuery` already only
 re-subscribes when the SQL/parameters actually change.
 
-**`getAvailableBatches` and `createSale` are the two non-negotiable points from
+**`getBatchesInStock` and `createSale` are the two non-negotiable points from
 PROJECT_SPEC.md section 7.2**: batch stock is always derived via `GROUP BY` +
 `HAVING stock > 0` over the local kardex (never an `UPDATE`), and `createSale` is the
 one `db.writeTransaction()` per sale (sale + sale_items + one inventory_movements row
 per allocated item) — this is also the unit `connector.ts`'s `getNextCrudTransaction()`
 uploads as a single group (see the PowerSync connector note above).
+
+**One query and one allocation for the screen and the sale.** The cards, the "Saca…"
+lines of the cart and `confirmSale` all read `batchesInStockQuery` and go through
+`splitExpired` and `allocateCart` (`domain/allocation.ts`). The batch the seller is told
+to hand over is therefore the one the kardex discounts. An expired batch is never sold
+nor counted as available; it stays in Stock until it is written off.
 
 ## `src/shared/money/` — centralized PEN arithmetic
 
@@ -201,6 +207,12 @@ current stock**, it upserts an `expiry_alerts` row. Design points:
   on expiry_alerts (batch_uuid)` — this only tightens a constraint the original
   schema omitted; it does not reopen or alter any closed decision from
   PROJECT_SPEC.md section 2/4.
+
+**Superseded by `026_expiry_alert_stages.sql` in two points.** An attended alert opens again
+when its batch enters a more urgent stage (60 days, 30 days, expired), and the row is also
+refreshed by triggers on `inventory_movements` and `batches`, not only by the nightly job.
+The app no longer needs the row to show an alert: it derives them from the local batches
+(`alertStage`, `pendingAlertsQuery`), and the row only says whether someone attended it.
 
 ## `features/alerts/repository.ts` — ack is a local UPDATE, uploaded as PATCH
 
@@ -449,9 +461,7 @@ JOIN expiry_alerts` (1:1 per batch via the unique index from
 `002_expiry_alerts_generation.sql`) so each row carries its alert's `id`/
 `acknowledged`; the old severity-bucket **Estado** `Select` (`STOCK_STATUS_FILTER`)
 was replaced by a **Por vencer / Todos** segmented toggle (`STOCK_ALERT_FILTER`)
-that filters on "has an `expiry_alerts` row" rather than a client-recomputed day
-threshold, since the server-side job is the source of truth for which batches are in
-the ≤90-day window. `ROUTES.ALERTS` stays only as a redirect target (`App.tsx`
+that filters on `alertStage` (stock left and ≤90 days to expire). `ROUTES.ALERTS` stays only as a redirect target (`App.tsx`
 sends `/alerts` → `/stock`) so old bookmarks don't 404; the sidebar's "Alertas" nav
 item and its per-item pending-count badge are gone — the bell is now the only place
 the pending count surfaces.

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isAdmin } from '@/features/auth/domain';
-import { useAuth } from '@/features/auth/hooks';
+import { useAuth, useBranchName } from '@/features/auth/hooks';
 import { saleReference } from '@/features/sales/domain';
 import { useSale, useSaleDetail, useSalesHistory } from '@/features/sales/hooks';
 import type { SaleItemDetail, SaleListItem } from '@/features/sales/repository';
@@ -20,7 +20,16 @@ function totalLabel(totalCount: number): string {
 }
 
 const ITEM_COLUMNS = [
-  { key: 'productName', header: 'Producto', render: (row: SaleItemDetail) => row.productName },
+  {
+    key: 'productName',
+    header: 'Producto',
+    render: (row: SaleItemDetail) => (
+      <div className="flex flex-col">
+        <span>{row.productName}</span>
+        {row.packagingLabel && <span className="text-xs text-text-3">{row.packagingLabel}</span>}
+      </div>
+    ),
+  },
   { key: 'batchNumber', header: 'Lote', render: (row: SaleItemDetail) => row.batchNumber },
   {
     key: 'quantity',
@@ -45,7 +54,7 @@ const ITEM_COLUMNS = [
 // Sale meta (fecha/sede/duración/cajero) comes straight off the already-
 // loaded history row — only the item lines need their own reactive query.
 function SaleDetailBody({ sale }: { sale: SaleListItem }) {
-  const { items, isLoading } = useSaleDetail(sale.uuid);
+  const { items, payments, isLoading } = useSaleDetail(sale.uuid);
 
   return (
     <div className="flex flex-col gap-4">
@@ -68,6 +77,16 @@ function SaleDetailBody({ sale }: { sale: SaleListItem }) {
             <dd className="text-right">{sale.cashierName}</dd>
           </>
         )}
+        <dt className="text-text-2">Pago</dt>
+        <dd className="text-right tabular-nums">
+          {payments.length === 0
+            ? 'Sin registrar'
+            : payments.map((payment) => (
+                <div key={payment.uuid}>
+                  {payment.methodName}: {formatPEN(payment.amount)}
+                </div>
+              ))}
+        </dd>
       </dl>
 
       {isLoading ? (
@@ -88,6 +107,7 @@ function SaleDetailBody({ sale }: { sale: SaleListItem }) {
 
 export function PosPage() {
   const { profile } = useAuth();
+  const branchName = useBranchName(profile?.branchUuid);
   const sale = useSale();
   const { sales, isLoading, page, setPage, pageCount, totalCount } = useSalesHistory();
   const [modalOpen, setModalOpen] = useState(false);
@@ -175,6 +195,7 @@ export function PosPage() {
         onClose={closeModal}
         sale={sale}
         branchUuid={profile?.branchUuid ?? ''}
+        branchName={branchName}
       />
 
       <Drawer

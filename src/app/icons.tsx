@@ -173,6 +173,15 @@ export function PencilIcon({ size = 16 }: IconProps) {
   );
 }
 
+export function CopyIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
 export function TrashIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} {...BASE_PROPS}>
@@ -235,6 +244,27 @@ export function WarningTriangleIcon({ size = 16 }: IconProps) {
       <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
       <path d="M12 9v4" />
       <path d="M12 17h.01" />
+    </svg>
+  );
+}
+
+export function UsersIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.8a3.5 3.5 0 0 1 0 6.4" />
+      <path d="M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
+    </svg>
+  );
+}
+
+export function KeyIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m11 12 9-9" />
+      <path d="m16 7 3 3" />
     </svg>
   );
 }

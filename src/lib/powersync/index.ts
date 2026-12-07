@@ -2,7 +2,8 @@ import { SupabaseConnector } from './connector';
 import { getPowerSync } from './database';
 
 export { getPowerSync } from './database';
-export { SupabaseConnector } from './connector';
+export { retryStoredEntries, SupabaseConnector } from './connector';
+export type { RetryOutcome, StoredCrudEntry } from './connector';
 export { AppSchema } from './schema';
 export type { Database } from './schema';
 

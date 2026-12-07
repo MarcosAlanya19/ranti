@@ -26,11 +26,11 @@ function baseHook(overrides: Record<string, unknown> = {}) {
   return {
     profile: PROFILE,
     email: 'ana.torres@farmacia.pe',
-    saveName: vi.fn().mockResolvedValue(true),
+    saveName: vi.fn().mockResolvedValue({ ok: true, value: true }),
     isSavingName: false,
-    requestEmailChange: vi.fn().mockResolvedValue(true),
+    requestEmailChange: vi.fn().mockResolvedValue({ ok: true, value: true }),
     isChangingEmail: false,
-    updatePassword: vi.fn().mockResolvedValue(true),
+    updatePassword: vi.fn().mockResolvedValue({ ok: true, value: true }),
     isChangingPassword: false,
     ...overrides,
   };
@@ -78,7 +78,7 @@ describe('ProfilePage', () => {
   });
 
   it('calls saveName with the typed name on submit', async () => {
-    const saveName = vi.fn().mockResolvedValue(true);
+    const saveName = vi.fn().mockResolvedValue({ ok: true, value: true });
     mockUseProfileSettings.mockReturnValue(baseHook({ saveName }));
     const user = userEvent.setup();
     render(<ProfilePage />);
@@ -105,7 +105,7 @@ describe('ProfilePage', () => {
   });
 
   it('calls requestEmailChange with the new email on submit', async () => {
-    const requestEmailChange = vi.fn().mockResolvedValue(true);
+    const requestEmailChange = vi.fn().mockResolvedValue({ ok: true, value: true });
     mockUseProfileSettings.mockReturnValue(baseHook({ requestEmailChange }));
     const user = userEvent.setup();
     render(<ProfilePage />);
@@ -133,7 +133,7 @@ describe('ProfilePage', () => {
   });
 
   it('calls updatePassword with the new password on submit', async () => {
-    const updatePassword = vi.fn().mockResolvedValue(true);
+    const updatePassword = vi.fn().mockResolvedValue({ ok: true, value: true });
     mockUseProfileSettings.mockReturnValue(baseHook({ updatePassword }));
     const user = userEvent.setup();
     render(<ProfilePage />);

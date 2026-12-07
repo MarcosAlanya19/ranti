@@ -90,6 +90,15 @@ describe('buildMovement', () => {
     ).toThrow('cannot be zero');
   });
 
+  it('records the unit cost of a purchase entry and leaves it empty otherwise', () => {
+    const base = { batchUuid: 'batch-1', branchUuid: 'branch-1', quantity: 1, userUuid: 'user-1' };
+
+    expect(buildMovement({ ...base, type: MOVEMENT_TYPES.PurchaseEntry, unitCost: 2.5 }).unitCost).toBe(2.5);
+    expect(buildMovement({ ...base, type: MOVEMENT_TYPES.Shrinkage }).unitCost).toBeNull();
+    expect(() => buildMovement({ ...base, type: MOVEMENT_TYPES.Shrinkage, unitCost: 2.5 })).toThrow('Only a purchase entry');
+    expect(() => buildMovement({ ...base, type: MOVEMENT_TYPES.PurchaseEntry, unitCost: -1 })).toThrow('cannot be negative');
+  });
+
   it('carries the optional referenceUuid through when provided', () => {
     const movement = buildMovement({
       type: MOVEMENT_TYPES.PurchaseEntry,
