@@ -129,16 +129,23 @@ Justo antes del primer uso real, o del pretest de la tesis:
 3. Lee `supabase/maintenance/reset_operational_data.sql`, escribe la confirmación y
    ejecútalo. Borra ventas, lotes, movimientos, auditorías y alertas. Conserva las
    sedes, los trabajadores y, si no pides lo contrario, el catálogo.
-4. Desactiva las cuentas de prueba en **Trabajadores**.
-5. Pon el nombre real del negocio:
+   Para empezar de cero, usa en su lugar `supabase/maintenance/reset_everything.sql`:
+   borra también las sedes, el catálogo y todas las cuentas, salvo los administradores
+   que escribas.
+4. Deja las sedes con su nombre real. Lo normal es **cambiarles el nombre** en **Sedes**. Si
+   sobra una sede de prueba, bórrala por su id con
+   `supabase/maintenance/delete_branch.sql`. Nunca borres así una sede real: se pierde su
+   historia.
+5. Desactiva las cuentas de prueba en **Trabajadores**.
+6. Pon el nombre real del negocio:
 
    ```sql
    update organizations set name = 'NOMBRE DEL NEGOCIO';
    ```
 
-6. Cambia las contraseñas y claves que se hayan compartido. Al cambiar la de la base,
+7. Cambia las contraseñas y claves que se hayan compartido. Al cambiar la de la base,
    actualízala también en PowerSync y en `BACKUP_DB_URL`.
-7. Registra el stock inicial de cada sede como entradas de compra, con su lote,
+8. Registra el stock inicial de cada sede como entradas de compra, con su lote,
    vencimiento y costo.
 
 ## Planes gratuitos
