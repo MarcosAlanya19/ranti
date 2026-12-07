@@ -1,3 +1,7 @@
+-- INVENTED DATA, for development only. NEVER run it in the database the thesis results come
+-- from. It also assumes an old state of the database (see "Known DB state" below) and predates
+-- the migrations after 013, so it may fail on a current one.
+--
 -- Thesis dataset seed for Ranti (pharmacy ERP).
 --
 -- Purpose: fill the (currently empty) products/batches/movements/sales/audits

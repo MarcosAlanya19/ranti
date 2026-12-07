@@ -1,17 +1,41 @@
--- Manual seed for Ranti (run in the Supabase SQL Editor AFTER creating auth users).
--- Not an automatic migration: profile rows depend on auth.users UUIDs created by hand.
+-- First admin of a NEW database. Run once, after every migration. From then on workers
+-- and branches are managed in the app (Administración).
+--
+-- 1. In Supabase, Authentication > Users > Add user: the email and password of the admin,
+--    with "Auto Confirm User" on.
+-- 2. Change the four values below and run the whole file in the SQL Editor.
 
--- 1) Branches (adjust names/addresses to the real ones)
-insert into branches (uuid, name, address) values
-  (gen_random_uuid(), 'Sede Centro', 'Jr. ejemplo 123, Huanta'),
-  (gen_random_uuid(), 'Sede Mercado', 'Av. ejemplo 456, Huanta');
+do $$
+declare
+  v_email    text := 'CORREO_DEL_ADMIN';
+  v_name     text := 'Nombre Apellido';
+  v_business text := 'Nombre del negocio';
+  v_branch   text := 'Sede Centro';
 
--- See the generated branch uuids:
-select uuid, name from branches;
+  v_user uuid;
+  v_org  uuid;
+  v_new  uuid := gen_random_uuid();
+begin
+  select id into v_user from auth.users where lower(email) = lower(btrim(v_email));
+  if v_user is null then
+    raise exception 'No existe una cuenta con el correo %. Créala primero en Authentication.', v_email;
+  end if;
+  if exists (select 1 from profiles where role = 'admin') then
+    raise exception 'Ya hay un administrador. Crea a los demás desde la app, en Trabajadores.';
+  end if;
 
--- 2) Profiles: one row per auth user.
--- Get each user's UUID from Dashboard > Authentication > Users (or: select id, email from auth.users;)
--- Replace the placeholders below before running.
-insert into profiles (uuid, branch_uuid, role, full_name) values
-  ('AUTH_USER_UUID_ADMIN',  'BRANCH_UUID', 'admin',  'Nombre Apellido'),
-  ('AUTH_USER_UUID_SELLER', 'BRANCH_UUID', 'seller', 'Nombre Apellido');
+  -- 015 creates one organization, with a placeholder name.
+  select uuid into strict v_org from organizations;
+  update organizations set name = v_business where uuid = v_org;
+
+  -- The same three rows save_branch creates (024), which needs an admin to call it.
+  insert into branches (uuid, organization_uuid, name) values (v_new, v_org, v_branch);
+  insert into warehouses (uuid, branch_uuid, name) values (md5('warehouse:' || v_new::text)::uuid, v_new, 'Principal');
+  insert into profiles (uuid, organization_uuid, branch_uuid, role, full_name) values (v_user, v_org, v_new, 'admin', v_name);
+  insert into profile_branches (profile_uuid, branch_uuid) values (v_user, v_new);
+end $$;
+
+select p.full_name, p.role, b.name as sede, o.name as negocio
+from profiles p
+join branches b on b.uuid = p.branch_uuid
+join organizations o on o.uuid = p.organization_uuid;
