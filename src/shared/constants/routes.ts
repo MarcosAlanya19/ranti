@@ -15,6 +15,7 @@ export const ROUTES = {
   BRANDS: '/brands',
   WORKERS: '/workers',
   BRANCHES: '/branches',
+  FAILED_UPLOADS: '/failed-uploads',
   PROFILE: '/profile',
 } as const;
 

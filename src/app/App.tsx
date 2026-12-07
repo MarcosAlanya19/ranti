@@ -14,6 +14,7 @@ import {
 import { ProductsPage } from '@/features/products/components';
 import { ProfilePage } from '@/features/profile/components';
 import { PosPage } from '@/features/sales/components';
+import { FailedUploadsPage } from '@/features/uploads/components';
 import { WorkersPage } from '@/features/workers/components';
 import { ROLES, ROUTES } from '@/shared/constants';
 import { Toaster } from '@/shared/services/toast';
@@ -58,6 +59,7 @@ export function App() {
               />
               <Route path={ROUTES.KARDEX} element={<KardexPage />} />
               <Route path={ROUTES.PROFILE} element={<ProfilePage />} />
+              <Route path={ROUTES.FAILED_UPLOADS} element={<FailedUploadsPage />} />
               {/* Old tab-hub bookmark — redirects to the first of the four destinations. */}
               <Route path={ROUTES.INVENTORY} element={<Navigate to={ROUTES.ENTRIES} replace />} />
               {/* Alertas is fused into Stock's Alerta column/action now — redirect old bookmarks. */}

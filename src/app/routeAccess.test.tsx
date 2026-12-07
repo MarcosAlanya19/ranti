@@ -60,6 +60,7 @@ vi.mock('@/lib/powersync', () => ({
   disconnectPowerSync: () => Promise.resolve(),
 }));
 
+vi.mock('@/features/uploads/components', () => ({ FailedUploadsPage: () => <div>Failed uploads page</div> }));
 vi.mock('@/features/branches/components', () => ({ BranchesPage: () => <div>Branches page</div> }));
 vi.mock('@/features/workers/components', () => ({ WorkersPage: () => <div>Workers page</div> }));
 vi.mock('@/features/brands/components', () => ({ BrandsPage: () => <div>Brands page</div> }));
@@ -96,6 +97,7 @@ const PAGE_LABEL: Record<string, string> = {
   [ROUTES.ENTRIES]: 'Entries page',
   [ROUTES.KARDEX]: 'Kardex page',
   [ROUTES.PROFILE]: 'Profile page',
+  [ROUTES.FAILED_UPLOADS]: 'Failed uploads page',
   [ROUTES.ADJUSTMENTS]: 'Adjustments page',
   [ROUTES.AUDIT]: 'Audit page',
   [ROUTES.PRODUCTS]: 'Products page',
@@ -112,6 +114,7 @@ const SELLER_ALLOWED_ROUTES = [
   ROUTES.ENTRIES,
   ROUTES.KARDEX,
   ROUTES.PROFILE,
+  ROUTES.FAILED_UPLOADS,
 ];
 
 const ADMIN_ONLY_ROUTES = [

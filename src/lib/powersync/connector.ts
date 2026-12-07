@@ -7,9 +7,10 @@ import type {
 import { supabase } from '@/lib/supabase';
 import { TABLES } from './tables';
 import {
-  isDuplicateKeyError,
+  isAlreadyApplied,
   isFatalPostgrestError,
   toUploadOperation,
+  type PostgrestLikeError,
   type UploadOperation,
 } from './uploadMapping';
 
@@ -26,11 +27,6 @@ class FatalUploadError extends Error {
   }
 }
 
-
-interface PostgrestLikeError {
-  code?: string | null;
-  message?: string | null;
-}
 
 async function recordDiscardedTransaction(
   database: AbstractPowerSyncDatabase,
@@ -60,7 +56,7 @@ async function applyOperation(operation: UploadOperation): Promise<void> {
       const { error } = await supabase.from(operation.table).insert(operation.payload);
       if (!error) return;
       // duplicate-PK on retry = already applied, treat as success
-      if (isDuplicateKeyError(error.code)) return;
+      if (isAlreadyApplied(error)) return;
       if (isFatalPostgrestError(error.code)) {
         throw new FatalUploadError(`Insert into "${operation.table}" failed permanently`, error);
       }
@@ -93,6 +89,33 @@ async function applyEntry(entry: CrudEntry): Promise<void> {
   await applyOperation(operation);
 }
 
+// The shape CrudEntry.toJSON() gives each operation of a discarded transaction.
+export interface StoredCrudEntry {
+  op: string;
+  type: string;
+  id: string;
+  data?: Record<string, unknown> | null;
+}
+
+export type RetryOutcome = { ok: true } | { ok: false; isPermanent: boolean; code: string | null; message: string };
+
+// Sends a discarded transaction again, in its original order. Whatever reached the server
+// the first time answers "already applied" and is skipped, so repeating is safe.
+export async function retryStoredEntries(entries: StoredCrudEntry[]): Promise<RetryOutcome> {
+  try {
+    for (const entry of entries) {
+      await applyOperation(
+        toUploadOperation({ id: entry.id, table: entry.type, op: entry.op, opData: entry.data ?? undefined }),
+      );
+    }
+    return { ok: true };
+  } catch (error) {
+    const isPermanent = error instanceof FatalUploadError;
+    const cause = ((isPermanent ? error.cause : error) ?? {}) as PostgrestLikeError;
+    return { ok: false, isPermanent, code: cause.code ?? null, message: cause.message ?? String(error) };
+  }
+}
+
 export class SupabaseConnector implements PowerSyncBackendConnector {
   async fetchCredentials(): Promise<PowerSyncCredentials | null> {
     const { data, error } = await supabase.auth.getSession();
@@ -119,15 +142,12 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       await transaction.complete();
     } catch (error) {
       if (error instanceof FatalUploadError) {
-        // Discarding is the lesser evil (retrying forever wedges the whole FIFO
-        // queue), but a discard MUST leave a trace: the row below is what makes
-        // the loss visible instead of silent. Recording is best-effort — if it
-        // throws, completing the transaction still matters more.
-        try {
-          await recordDiscardedTransaction(database, transaction, error);
-        } catch (recordError) {
-          console.error('Could not record the discarded transaction:', recordError);
-        }
+        // Retrying forever would wedge the whole FIFO queue, so the transaction
+        // leaves it — but only once its copy is safe in failed_uploads, from where it
+        // can be sent again (features/uploads). If recording throws, the error
+        // propagates and the transaction stays queued: a stuck queue can be fixed
+        // later, a lost sale cannot.
+        await recordDiscardedTransaction(database, transaction, error);
         await transaction.complete();
         return;
       }
