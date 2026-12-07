@@ -46,6 +46,12 @@ export function AdjustmentForm({ onSaved }: AdjustmentFormProps) {
     void loadBatches(product.uuid);
   }
 
+  function clearProduct() {
+    setSelectedProduct(null);
+    setValue('productUuid', '', { shouldValidate: true });
+    setValue('batchUuid', '', { shouldValidate: true });
+  }
+
   function selectType(type: AdjustmentType) {
     setMovementType(type);
     setValue('quantity', 0, { shouldValidate: true });
@@ -75,13 +81,13 @@ export function AdjustmentForm({ onSaved }: AdjustmentFormProps) {
         ))}
       </div>
 
-      <ProductPicker selectedProduct={selectedProduct} onSelect={selectProduct} />
+      <ProductPicker selectedProduct={selectedProduct} onSelect={selectProduct} onClear={clearProduct} />
 
       <SelectField
         name="batchUuid"
         label="Lote"
         placeholder="-- Selecciona un lote --"
-        options={batches.map((batch) => ({
+        options={(selectedProduct ? batches : []).map((batch) => ({
           value: batch.batchUuid,
           label: `${batch.batchNumber} (stock: ${batch.stock})`,
         }))}

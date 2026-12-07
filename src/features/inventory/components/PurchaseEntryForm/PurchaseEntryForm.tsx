@@ -40,7 +40,7 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
     control,
     name: ['batchMode', 'packagingUuid', 'batchUuid', 'quantity', 'unitCost'],
   });
-  const packaging = packagings.find((candidate) => candidate.uuid === packagingUuid);
+  const packaging = selectedProduct ? packagings.find((candidate) => candidate.uuid === packagingUuid) : undefined;
 
   function selectProduct(product: Product) {
     setSelectedProduct(product);
@@ -48,6 +48,13 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
     setValue('batchUuid', '', { shouldValidate: true });
     setValue('packagingUuid', '');
     void loadProduct(product.uuid);
+  }
+
+  function clearProduct() {
+    setSelectedProduct(null);
+    setValue('productUuid', '', { shouldValidate: true });
+    setValue('batchUuid', '', { shouldValidate: true });
+    setValue('packagingUuid', '');
   }
 
   // Starts from the batch's last cost so an unchanged price needs no typing. The stored
@@ -71,7 +78,7 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
 
   return (
     <Form form={form} onSubmit={onSubmit} className="space-y-4">
-      <ProductPicker selectedProduct={selectedProduct} onSelect={selectProduct} />
+      <ProductPicker selectedProduct={selectedProduct} onSelect={selectProduct} onClear={clearProduct} />
 
       <div className="flex gap-2">
         <Button
@@ -97,7 +104,7 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
           name="batchUuid"
           label="Lote"
           placeholder="-- Selecciona un lote --"
-          options={batches.map((batch) => ({
+          options={(selectedProduct ? batches : []).map((batch) => ({
             value: batch.batchUuid,
             label: `${batch.batchNumber} (stock: ${batch.stock})`,
           }))}

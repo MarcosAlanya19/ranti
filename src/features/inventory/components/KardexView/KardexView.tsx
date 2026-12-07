@@ -51,6 +51,11 @@ export function KardexView() {
     setProductUuid(product.uuid);
   }
 
+  function handleClearProduct() {
+    setSelectedProduct(null);
+    setProductUuid('');
+  }
+
   const { sql, parameters } = getKardex(productUuid, profile?.branchUuid ?? '');
   const { data, isLoading } = useQuery(sql, parameters);
   const entries = productUuid ? withRunningTotal(data.map(mapKardexRow)) : [];
@@ -59,12 +64,12 @@ export function KardexView() {
   const { sql: productSql, parameters: productParameters } = productByUuidQuery(productUuid);
   const { data: productData } = useQuery(productSql, productParameters);
   const resolvedProduct = productData.map(mapProductRow)[0] ?? null;
-  const displayProduct = selectedProduct ?? resolvedProduct;
+  const displayProduct = productUuid ? (selectedProduct ?? resolvedProduct) : null;
   const unit = unitLabel(displayProduct?.baseUnit ?? BASE_UNITS.Unidad);
 
   return (
     <div className="flex flex-col gap-4">
-      <ProductPicker selectedProduct={displayProduct} onSelect={handleSelectProduct} />
+      <ProductPicker selectedProduct={displayProduct} onSelect={handleSelectProduct} onClear={handleClearProduct} />
 
       {!productUuid ? (
         <Text as="p" variant="body">

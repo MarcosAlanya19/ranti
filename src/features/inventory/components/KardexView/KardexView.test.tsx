@@ -134,7 +134,22 @@ describe('KardexView', () => {
 
     expect(screen.queryByText('Selecciona un producto para ver su kardex.')).not.toBeInTheDocument();
     expect(screen.getByText('Entrada')).toBeInTheDocument();
-    expect(screen.getByText('Seleccionado:')).toBeInTheDocument();
     expect(screen.getByText('Paracetamol')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cambiar producto: Paracetamol' })).not.toHaveFocus();
+  });
+
+  it('goes back to the search, without a kardex, when the product is changed', async () => {
+    mockUseQuery.mockImplementation((sql: string) => {
+      if (sql.includes('FROM products')) return { data: [PRODUCT_ROW], isLoading: false };
+      return { data: MOVEMENT_ROWS, isLoading: false };
+    });
+    const user = userEvent.setup();
+
+    renderView('/inventory?product=p1');
+    await user.click(screen.getByRole('button', { name: 'Cambiar producto: Paracetamol' }));
+
+    expect(screen.getByLabelText('Producto')).toHaveFocus();
+    expect(screen.getByTestId('product-param')).toHaveTextContent('');
+    expect(screen.getByText('Selecciona un producto para ver su kardex.')).toBeInTheDocument();
   });
 });

@@ -16,10 +16,15 @@ vi.mock('@/features/inventory/hooks', () => ({
   }),
 }));
 vi.mock('../ProductPicker', () => ({
-  ProductPicker: ({ onSelect }: { onSelect: (product: unknown) => void }) => (
-    <button type="button" onClick={() => onSelect({ uuid: 'p1', name: 'Paracetamol', baseUnit: 'unidad' })}>
-      pick
-    </button>
+  ProductPicker: ({ onSelect, onClear }: { onSelect: (product: unknown) => void; onClear: () => void }) => (
+    <>
+      <button type="button" onClick={() => onSelect({ uuid: 'p1', name: 'Paracetamol', baseUnit: 'unidad' })}>
+        pick
+      </button>
+      <button type="button" onClick={onClear}>
+        clear
+      </button>
+    </>
   ),
 }));
 
@@ -44,6 +49,26 @@ describe('PurchaseEntryForm', () => {
         expect.objectContaining({ batchMode: 'existing', batchUuid: 'b1', unitCost: 3.2 }),
       ),
     );
+  });
+
+  it('cannot be submitted after the product is cleared, and forgets its batch and presentation', async () => {
+    const user = userEvent.setup();
+    render(<PurchaseEntryForm />);
+
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+    await user.click(screen.getByRole('button', { name: 'Lote existente' }));
+    await user.selectOptions(screen.getByLabelText('Lote'), 'b1');
+    await user.selectOptions(screen.getByLabelText('¿Cómo lo compras?'), 'box');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar entrada' })).toBeEnabled());
+
+    await user.click(screen.getByRole('button', { name: 'clear' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar entrada' })).toBeDisabled());
+    expect(screen.queryByLabelText('¿Cómo lo compras?')).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /L-1/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+    expect(screen.getByLabelText('Lote')).toHaveValue('');
+    expect(screen.getByLabelText('¿Cómo lo compras?')).toHaveValue('');
   });
 
   it('buys by box: asks the cost of a box and shows what enters the stock', async () => {
