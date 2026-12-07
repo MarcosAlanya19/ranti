@@ -7,6 +7,7 @@ const PARAMS = {
   branchUuid: 'branch-1',
   userUuid: 'user-1',
   createdAt: '2026-07-11T10:00:00.000Z',
+  eligibleBatches: 2,
 };
 
 function line(overrides: Partial<StockCountLine> & Pick<StockCountLine, 'batchUuid'>): StockCountLine {

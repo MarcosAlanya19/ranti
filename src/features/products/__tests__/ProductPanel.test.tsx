@@ -38,6 +38,11 @@ const PRODUCT: ProductWithStock = {
   minStock: null,
   saleAdvisory: null,
   saleAdvisoryName: null,
+  brandUuid: null,
+  brandName: null,
+  isHandled: true,
+  branchUnitPrice: null,
+  branchMinStock: null,
   stock: 0,
 };
 
@@ -55,6 +60,8 @@ function Harness({ product }: { product: ProductWithStock | null }) {
       baseUnit: BASE_UNITS.Unidad,
       productType: PRODUCT_TYPES.Good,
       saleAdvisory: '',
+      brandUuid: '',
+      minStock: '',
     },
   });
   return (
@@ -66,6 +73,7 @@ function Harness({ product }: { product: ProductWithStock | null }) {
       categoryOptions={[]}
       packagingTypeOptions={[{ code: 'caja', label: 'Caja' }]}
       saleAdvisoryOptions={[]}
+      brandOptions={[]}
       onSubmit={vi.fn()}
       isLoading={false}
     />

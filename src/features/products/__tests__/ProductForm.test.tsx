@@ -52,6 +52,8 @@ function renderProductForm(
         baseUnit: BASE_UNITS.Unidad,
         productType: PRODUCT_TYPES.Good,
         saleAdvisory: '',
+        brandUuid: '',
+        minStock: '',
       },
     });
     return (
@@ -64,6 +66,7 @@ function renderProductForm(
         categoryOptions={[]}
         packagingTypeOptions={[]}
         saleAdvisoryOptions={[]}
+        brandOptions={[]}
         initialPackagingRows={[]}
         onSubmit={vi.fn()}
         isLoading={false}
@@ -170,6 +173,8 @@ describe('ProductForm', () => {
           baseUnit: BASE_UNITS.Unidad,
           productType: PRODUCT_TYPES.Service,
           saleAdvisory: '',
+          brandUuid: '',
+          minStock: '',
         },
       );
 
@@ -206,6 +211,8 @@ describe('ProductForm', () => {
           baseUnit: BASE_UNITS.Unidad,
           productType: PRODUCT_TYPES.Service,
           saleAdvisory: '',
+          brandUuid: '',
+          minStock: '',
         },
       );
 

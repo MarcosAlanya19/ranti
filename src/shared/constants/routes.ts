@@ -12,6 +12,9 @@ export const ROUTES = {
   DASHBOARD: '/dashboard',
   PRODUCTS: '/products',
   CATEGORIES: '/categories',
+  BRANDS: '/brands',
+  WORKERS: '/workers',
+  BRANCHES: '/branches',
   PROFILE: '/profile',
 } as const;
 

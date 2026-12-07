@@ -92,11 +92,14 @@ bucket_definitions:
       - SELECT uuid AS id, sale_uuid, branch_uuid, payment_method, amount
         FROM sale_payments
         WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, branch_uuid, product_uuid, packaging_uuid, unit_price, min_stock
+        FROM branch_product_settings
+        WHERE branch_uuid = bucket.branch_uuid
       - SELECT uuid AS id, batch_uuid, branch_uuid, days_remaining,
                acknowledged, generated_at
         FROM expiry_alerts
         WHERE branch_uuid = bucket.branch_uuid
       - SELECT uuid AS id, branch_uuid, user_uuid, counted_batches, line_accuracy,
-               quantity_accuracy, differences, created_at
+               quantity_accuracy, differences, created_at, eligible_batches
         FROM inventory_audits
         WHERE branch_uuid = bucket.branch_uuid

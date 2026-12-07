@@ -20,7 +20,16 @@ function totalLabel(totalCount: number): string {
 }
 
 const ITEM_COLUMNS = [
-  { key: 'productName', header: 'Producto', render: (row: SaleItemDetail) => row.productName },
+  {
+    key: 'productName',
+    header: 'Producto',
+    render: (row: SaleItemDetail) => (
+      <div className="flex flex-col">
+        <span>{row.productName}</span>
+        {row.packagingLabel && <span className="text-xs text-text-3">{row.packagingLabel}</span>}
+      </div>
+    ),
+  },
   { key: 'batchNumber', header: 'Lote', render: (row: SaleItemDetail) => row.batchNumber },
   {
     key: 'quantity',

@@ -247,3 +247,24 @@ export function WarningTriangleIcon({ size = 16 }: IconProps) {
     </svg>
   );
 }
+
+export function UsersIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.8a3.5 3.5 0 0 1 0 6.4" />
+      <path d="M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
+    </svg>
+  );
+}
+
+export function KeyIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} {...BASE_PROPS}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m11 12 9-9" />
+      <path d="m16 7 3 3" />
+    </svg>
+  );
+}

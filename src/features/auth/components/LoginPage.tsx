@@ -33,7 +33,11 @@ export function LoginPage() {
 
   useEffect(() => {
     if (error) {
-      notify.error('Credenciales incorrectas. Verifica tu correo y contraseña.');
+      notify.error(
+        /banned/i.test(error.message)
+          ? 'Tu cuenta está desactivada. Habla con el administrador.'
+          : 'Credenciales incorrectas. Verifica tu correo y contraseña.',
+      );
     }
   }, [error]);
 

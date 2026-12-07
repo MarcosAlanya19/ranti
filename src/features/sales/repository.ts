@@ -1,31 +1,63 @@
+import { derivePackagingLabel } from '@/features/products/domain';
 import { getPowerSync } from '@/lib/powersync';
 import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
-import { roundRate } from '@/shared/money';
-import { ADVISORY_SEVERITY } from './domain';
-import type { BatchStock, SaleAdvisory, SaleMovementInput, SalePayment } from './domain';
+import { roundMoney, roundRate } from '@/shared/money';
+import { toBaseUnit } from '@/shared/units';
+import { ADVISORY_SEVERITY, toSoldLine } from './domain';
+import type { BatchStock, SaleAdvisory, SaleMovementInput, SalePackaging, SalePayment } from './domain';
 
 // Only module in this feature allowed to import lib/ (see docs/DESIGN_NOTES.md).
 
 type SqlQuery = { sql: string; parameters: (string | number)[] };
 
-const POS_PRODUCT_LIST_LIMIT = 50;
+const POS_PRODUCT_LIST_LIMIT = 100;
 
-interface PosProductRow {
+interface PackagingColumns {
+  packaging_uuid: string | null;
+  packaging_label: string | null;
+  packaging_type_name: string | null;
+  conversion_factor: number | null;
+  base_unit: string | null;
+}
+
+function toSalePackaging(row: PackagingColumns): SalePackaging | null {
+  if (!row.packaging_uuid || !row.conversion_factor) return null;
+  const derived = derivePackagingLabel(
+    row.packaging_type_name ?? 'Presentación',
+    row.conversion_factor,
+    toBaseUnit(row.base_unit),
+  );
+  return {
+    uuid: row.packaging_uuid,
+    label: row.packaging_label?.trim() || derived,
+    factor: row.conversion_factor,
+  };
+}
+
+interface PosProductRow extends PackagingColumns {
   id: string;
   name: string;
   unit_price: number;
   stock: number;
+  min_stock: number | null;
+  packaging_price: number | null;
   advisory_name: string | null;
   advisory_message: string | null;
   advisory_severity: string | null;
 }
 
+// One sellable thing: the product by its base unit, or one of its presentations.
 export interface PosProduct {
   uuid: string;
   name: string;
+  // Price of one of what is sold (a box, when packaging is set).
   unitPrice: number;
+  // Base units in the branch, shared by every presentation of the product.
   stock: number;
+  // Own low-stock limit in base units, or null for the shared default.
+  minStock: number | null;
+  packaging: SalePackaging | null;
   advisory: SaleAdvisory | null;
 }
 
@@ -35,9 +67,21 @@ export interface PosProductFilters {
   categoryUuid: string;
 }
 
+// One row per sellable thing, so adding to the cart stays one click (OE.3). The UNION's
+// second half is the base-unit row every product has. A fractional factor is left out:
+// the kardex only holds whole quantities.
+//
+// The catalog is shared, but a branch lists only what it handles: the products it has
+// bought at least once. One that ran out stays, as "Sin stock". Prices and minimums are
+// the branch's own where it set them (025_branch_product_settings.sql). Those are scalar
+// subqueries and not joins so that a duplicated row could never duplicate a card.
 export function posProductListQuery({ branchUuid, search, categoryUuid }: PosProductFilters): SqlQuery {
-  const conditions = ["p.status = 'active'", 'p.deleted_at IS NULL'];
-  const parameters: (string | number)[] = [];
+  const conditions = [
+    "p.status = 'active'",
+    'p.deleted_at IS NULL',
+    `EXISTS (SELECT 1 FROM ${TABLES.BATCHES} hb WHERE hb.product_uuid = p.id AND hb.branch_uuid = ?)`,
+  ];
+  const parameters: (string | number)[] = [branchUuid];
 
   const trimmed = search.trim();
   if (trimmed) {
@@ -51,29 +95,62 @@ export function posProductListQuery({ branchUuid, search, categoryUuid }: PosPro
   }
 
   return {
-    sql: `SELECT p.id AS id, p.name AS name, p.unit_price AS unit_price,
+    sql: `SELECT p.id AS id, p.name AS name,
+                 COALESCE((
+                   SELECT st.unit_price FROM ${TABLES.BRANCH_PRODUCT_SETTINGS} st
+                   WHERE st.product_uuid = p.id AND st.packaging_uuid IS NULL AND st.branch_uuid = ?
+                     AND st.unit_price IS NOT NULL LIMIT 1
+                 ), p.unit_price) AS unit_price,
                  COALESCE((
                    SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
                    JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
                    WHERE bt.product_uuid = p.id AND m.branch_uuid = ?
                  ), 0) AS stock,
                  a.display_name AS advisory_name, a.message AS advisory_message,
-                 a.severity AS advisory_severity
+                 a.severity AS advisory_severity,
+                 pk.id AS packaging_uuid, pk.label AS packaging_label, pt.display_name AS packaging_type_name,
+                 pk.conversion_factor AS conversion_factor,
+                 COALESCE((
+                   SELECT st.unit_price FROM ${TABLES.BRANCH_PRODUCT_SETTINGS} st
+                   WHERE st.packaging_uuid = pk.id AND st.branch_uuid = ? AND st.unit_price IS NOT NULL LIMIT 1
+                 ), pk.unit_price) AS packaging_price,
+                 COALESCE((
+                   SELECT st.min_stock FROM ${TABLES.BRANCH_PRODUCT_SETTINGS} st
+                   WHERE st.product_uuid = p.id AND st.packaging_uuid IS NULL AND st.branch_uuid = ?
+                     AND st.min_stock IS NOT NULL LIMIT 1
+                 ), p.min_stock) AS min_stock,
+                 p.base_unit AS base_unit
           FROM ${TABLES.PRODUCTS} p
+          JOIN (
+            SELECT id, product_uuid, packaging_type, label, conversion_factor, unit_price, sort_order
+            FROM ${TABLES.PRODUCT_PACKAGINGS}
+            WHERE deleted_at IS NULL AND for_sale = 1
+              AND conversion_factor = CAST(conversion_factor AS INTEGER)
+            UNION ALL
+            SELECT NULL, id, NULL, NULL, NULL, NULL, -1 FROM ${TABLES.PRODUCTS}
+          ) pk ON pk.product_uuid = p.id
+          LEFT JOIN ${TABLES.PACKAGING_TYPES} pt ON pt.id = pk.packaging_type
           LEFT JOIN ${TABLES.SALE_ADVISORIES} a ON a.id = p.sale_advisory
           WHERE ${conditions.join(' AND ')}
-          ORDER BY p.name ASC
+          ORDER BY p.name ASC, p.id ASC, pk.sort_order ASC
           LIMIT ${POS_PRODUCT_LIST_LIMIT}`,
-    parameters: [branchUuid, ...parameters],
+    // One per `branch_uuid = ?` of the SELECT list; the WHERE has its own.
+    parameters: [branchUuid, branchUuid, branchUuid, branchUuid, ...parameters],
   };
 }
 
 export function mapPosProductRow(row: PosProductRow): PosProduct {
+  const packaging = toSalePackaging(row);
   return {
     uuid: row.id,
     name: row.name,
-    unitPrice: row.unit_price,
+    // A presentation without its own price costs what its content costs (013).
+    unitPrice: packaging
+      ? (row.packaging_price ?? roundMoney(row.unit_price * packaging.factor))
+      : row.unit_price,
     stock: row.stock,
+    minStock: row.min_stock,
+    packaging,
     advisory:
       row.advisory_name === null
         ? null
@@ -159,7 +236,7 @@ export function mapSalesCountRow(row: SalesCountRow): number {
   return row.sale_count;
 }
 
-interface SaleItemDetailRow {
+interface SaleItemDetailRow extends PackagingColumns {
   id: string;
   quantity: number;
   unit_price: number;
@@ -175,29 +252,42 @@ export interface SaleItemDetail {
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  packagingLabel: string | null;
 }
 
 export function saleDetailQuery(saleUuid: string): SqlQuery {
   return {
     sql: `SELECT si.id AS id, si.quantity AS quantity, si.unit_price AS unit_price,
-                 si.line_total AS line_total, p.name AS product_name, b.batch_number AS batch_number
+                 si.line_total AS line_total, p.name AS product_name, b.batch_number AS batch_number,
+                 pk.id AS packaging_uuid, pk.label AS packaging_label, pt.display_name AS packaging_type_name,
+                 pk.conversion_factor AS conversion_factor, p.base_unit AS base_unit
           FROM ${TABLES.SALE_ITEMS} si
           JOIN ${TABLES.BATCHES} b ON b.id = si.batch_uuid
           JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+          LEFT JOIN ${TABLES.PRODUCT_PACKAGINGS} pk ON pk.id = si.packaging_uuid
+          LEFT JOIN ${TABLES.PACKAGING_TYPES} pt ON pt.id = pk.packaging_type
           WHERE si.sale_uuid = ?
           ORDER BY p.name ASC`,
     parameters: [saleUuid],
   };
 }
 
+// A presentation deleted after the sale no longer syncs: the line then reads in base
+// units, which is still correct.
 export function mapSaleItemDetailRow(row: SaleItemDetailRow): SaleItemDetail {
+  const packaging = toSalePackaging(row);
+  const sold = toSoldLine(
+    { quantity: row.quantity, unitPrice: row.unit_price, lineTotal: row.line_total },
+    packaging?.factor ?? null,
+  );
   return {
     uuid: row.id,
     productName: row.product_name,
     batchNumber: row.batch_number,
-    quantity: row.quantity,
-    unitPrice: row.unit_price,
+    quantity: sold.quantity,
+    unitPrice: sold.unitPrice,
     subtotal: row.line_total,
+    packagingLabel: packaging && (sold.isWholePackaging ? packaging.label : `Parte de ${packaging.label}`),
   };
 }
 
@@ -336,6 +426,8 @@ export interface CreateSaleItemInput {
   unitPrice: number;
   lineTotal: number;
   unitCost: number;
+  // The presentation it was sold in; quantity, price and cost stay per base unit.
+  packagingUuid: string | null;
 }
 
 // ONE writeTransaction: sale + sale_items + one inventory_movements row per item + payments.
@@ -364,8 +456,8 @@ export async function createSale(
 
     for (const item of items) {
       await tx.execute(
-        `INSERT INTO ${TABLES.SALE_ITEMS} (id, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price, line_total, unit_cost)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO ${TABLES.SALE_ITEMS} (id, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price, line_total, unit_cost, packaging_uuid)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.uuid,
           item.saleUuid,
@@ -375,6 +467,7 @@ export async function createSale(
           item.unitPrice,
           item.lineTotal,
           item.unitCost,
+          item.packagingUuid,
         ],
       );
     }

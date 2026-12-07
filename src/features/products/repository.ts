@@ -1,8 +1,8 @@
 import { getPowerSync } from '@/lib/powersync';
-import { TABLES, toProductType, type ProductType } from '@/shared/constants';
+import { LOW_STOCK_THRESHOLD, PRODUCT_TYPES, TABLES, toProductType, type ProductType } from '@/shared/constants';
 import { nowIso } from '@/shared/datetime';
 import { toBaseUnit, type BaseUnit } from '@/shared/units';
-import type { ProductFormValues, ProductStatus } from './domain';
+import type { BranchSetting, BranchSettingWrites, ProductFormValues, ProductStatus } from './domain';
 
 // Only module in this feature allowed to import lib/ (PROJECT_SPEC.md section 6).
 
@@ -20,6 +20,8 @@ interface ProductRow {
   min_stock: number | null;
   sale_advisory: string | null;
   sale_advisory_name: string | null;
+  brand_uuid: string | null;
+  brand_name: string | null;
 }
 
 export interface Product {
@@ -36,6 +38,8 @@ export interface Product {
   minStock: number | null;
   saleAdvisory: string | null;
   saleAdvisoryName: string | null;
+  brandUuid: string | null;
+  brandName: string | null;
 }
 
 const PRODUCTS_SELECT = `
@@ -44,15 +48,19 @@ const PRODUCTS_SELECT = `
          p.category_uuid AS category_uuid, p.status AS status, p.base_unit AS base_unit,
          p.product_type AS product_type, p.min_stock AS min_stock,
          p.sale_advisory AS sale_advisory, a.display_name AS sale_advisory_name,
+         p.brand_uuid AS brand_uuid, br.name AS brand_name,
          c.name AS category_name
   FROM ${TABLES.PRODUCTS} p
   LEFT JOIN ${TABLES.CATEGORIES} c ON c.id = p.category_uuid
   LEFT JOIN ${TABLES.SALE_ADVISORIES} a ON a.id = p.sale_advisory
+  LEFT JOIN ${TABLES.BRANDS} br ON br.id = p.brand_uuid AND br.deleted_at IS NULL
 `;
 
 export interface ProductsPageFilters {
   search: string;
   categoryUuid: string;
+  // Set to list only what is running low in that branch.
+  lowStockBranchUuid?: string;
 }
 
 export interface ProductsPageParams extends ProductsPageFilters {
@@ -62,7 +70,7 @@ export interface ProductsPageParams extends ProductsPageFilters {
 
 type SqlQuery = { sql: string; parameters: (string | number)[] };
 
-function buildFilterConditions({ search, categoryUuid }: ProductsPageFilters): {
+function buildFilterConditions({ search, categoryUuid, lowStockBranchUuid }: ProductsPageFilters): {
   conditions: string[];
   parameters: (string | number)[];
 } {
@@ -78,6 +86,25 @@ function buildFilterConditions({ search, categoryUuid }: ProductsPageFilters): {
   if (categoryUuid) {
     conditions.push('p.category_uuid = ?');
     parameters.push(categoryUuid);
+  }
+  // Same rule as isLowStock (shared/constants/stock.ts), in SQL because the list is
+  // paginated, with the branch's own minimum where it set one. An inactive product or a
+  // service has nothing to restock, and neither has one the branch never handled.
+  if (lowStockBranchUuid) {
+    conditions.push(
+      `p.status = 'active' AND COALESCE(p.product_type, '') <> '${PRODUCT_TYPES.Service}'
+       AND EXISTS (SELECT 1 FROM ${TABLES.BATCHES} hb WHERE hb.product_uuid = p.id AND hb.branch_uuid = ?)
+       AND COALESCE((
+         SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
+         JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
+         WHERE bt.product_uuid = p.id AND m.branch_uuid = ?
+       ), 0) <= COALESCE((
+         SELECT st.min_stock FROM ${TABLES.BRANCH_PRODUCT_SETTINGS} st
+         WHERE st.product_uuid = p.id AND st.packaging_uuid IS NULL AND st.branch_uuid = ?
+           AND st.min_stock IS NOT NULL LIMIT 1
+       ), p.min_stock, ${LOW_STOCK_THRESHOLD})`,
+    );
+    parameters.push(lowStockBranchUuid, lowStockBranchUuid, lowStockBranchUuid);
   }
 
   return { conditions, parameters };
@@ -116,6 +143,8 @@ export function mapProductRow(row: ProductRow): Product {
     minStock: row.min_stock,
     saleAdvisory: row.sale_advisory,
     saleAdvisoryName: row.sale_advisory_name,
+    brandUuid: row.brand_uuid,
+    brandName: row.brand_name,
   };
 }
 
@@ -148,6 +177,28 @@ export function categoryOptionsQuery(): { sql: string; parameters: [] } {
 }
 
 export function mapCategoryOptionRow(row: CategoryOptionRow): CategoryOption {
+  return { uuid: row.id, name: row.name };
+}
+
+interface BrandOptionRow {
+  id: string;
+  name: string;
+}
+
+export interface BrandOption {
+  uuid: string;
+  name: string;
+}
+
+// Own copy for the same reason as categoryOptionsQuery above.
+export function brandOptionsQuery(): { sql: string; parameters: [] } {
+  return {
+    sql: `SELECT id, name FROM ${TABLES.BRANDS} WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE ASC`,
+    parameters: [],
+  };
+}
+
+export function mapBrandOptionRow(row: BrandOptionRow): BrandOption {
   return { uuid: row.id, name: row.name };
 }
 
@@ -197,9 +248,82 @@ export function mapProductStockRow(row: ProductStockRow): ProductStock {
   return { productUuid: row.product_uuid, stock: row.stock };
 }
 
+interface BranchOverrideRow {
+  product_uuid: string;
+  unit_price: number | null;
+  min_stock: number | null;
+}
+
+// The base-unit overrides of one branch, for the products list.
+export function branchOverridesQuery(branchUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT product_uuid, unit_price, min_stock FROM ${TABLES.BRANCH_PRODUCT_SETTINGS}
+          WHERE branch_uuid = ? AND packaging_uuid IS NULL`,
+    parameters: [branchUuid],
+  };
+}
+
+export function mapBranchOverrideRow(row: BranchOverrideRow) {
+  return { productUuid: row.product_uuid, unitPrice: row.unit_price, minStock: row.min_stock };
+}
+
+interface BranchSettingRow {
+  id: string;
+  branch_uuid: string;
+  packaging_uuid: string | null;
+  unit_price: number | null;
+  min_stock: number | null;
+}
+
+// Every branch on this device, which is every branch the user is assigned to.
+export function branchSettingsQuery(productUuid: string): { sql: string; parameters: string[] } {
+  return {
+    sql: `SELECT id, branch_uuid, packaging_uuid, unit_price, min_stock
+          FROM ${TABLES.BRANCH_PRODUCT_SETTINGS} WHERE product_uuid = ?`,
+    parameters: [productUuid],
+  };
+}
+
+export function mapBranchSettingRow(row: BranchSettingRow): BranchSetting {
+  return {
+    uuid: row.id,
+    branchUuid: row.branch_uuid,
+    packagingUuid: row.packaging_uuid,
+    unitPrice: row.unit_price,
+    minStock: row.min_stock,
+  };
+}
+
+export async function saveBranchSettings(
+  productUuid: string,
+  { inserts, updates }: BranchSettingWrites,
+): Promise<void> {
+  await getPowerSync().writeTransaction(async (tx) => {
+    for (const row of inserts) {
+      await tx.execute(
+        `INSERT INTO ${TABLES.BRANCH_PRODUCT_SETTINGS}
+           (id, branch_uuid, product_uuid, packaging_uuid, unit_price, min_stock)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), row.branchUuid, productUuid, row.packagingUuid, row.unitPrice, row.minStock],
+      );
+    }
+    for (const row of updates) {
+      await tx.execute(
+        `UPDATE ${TABLES.BRANCH_PRODUCT_SETTINGS} SET unit_price = ?, min_stock = ? WHERE id = ?`,
+        [row.unitPrice, row.minStock, row.uuid],
+      );
+    }
+  });
+}
+
 function emptyToNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+}
+
+function toMinStock(value: string): number | null {
+  const trimmed = emptyToNull(value);
+  return trimmed === null ? null : Number(trimmed);
 }
 
 // Presentations entered in the SAME "Nuevo producto" pass (ProductForm +
@@ -222,8 +346,8 @@ export async function createProduct(
     await tx.execute(
       `INSERT INTO ${TABLES.PRODUCTS}
          (id, code, name, description, unit_price, category_uuid,
-          status, base_unit, product_type, sale_advisory)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          status, base_unit, product_type, sale_advisory, brand_uuid, min_stock)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         productUuid,
         values.code,
@@ -235,6 +359,8 @@ export async function createProduct(
         values.baseUnit,
         values.productType,
         emptyToNull(values.saleAdvisory),
+        emptyToNull(values.brandUuid),
+        toMinStock(values.minStock),
       ],
     );
 
@@ -278,7 +404,8 @@ export async function updateProduct(
     await tx.execute(
       `UPDATE ${TABLES.PRODUCTS}
        SET code = ?, name = ?, description = ?, unit_price = ?,
-           category_uuid = ?, status = ?, base_unit = ?, product_type = ?, sale_advisory = ?
+           category_uuid = ?, status = ?, base_unit = ?, product_type = ?, sale_advisory = ?,
+           brand_uuid = ?, min_stock = ?
        WHERE id = ?`,
       [
         values.code,
@@ -290,6 +417,8 @@ export async function updateProduct(
         values.baseUnit,
         values.productType,
         emptyToNull(values.saleAdvisory),
+        emptyToNull(values.brandUuid),
+        toMinStock(values.minStock),
         uuid,
       ],
     );

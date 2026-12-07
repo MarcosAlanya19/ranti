@@ -29,5 +29,9 @@ export const productSchema = z.object({
   productType: z.enum([PRODUCT_TYPES.Good, PRODUCT_TYPES.Service]),
   // Code from the sale_advisories catalog; '' means none.
   saleAdvisory: z.string(),
+  brandUuid: z.string(),
+  // Text, not a number: an empty field means "use the shared default", which a number
+  // input would turn into NaN.
+  minStock: z.string().trim().regex(/^\d{0,6}$/, 'Escribe un número entero, o déjalo vacío'),
 });
 export type ProductFormValues = z.infer<typeof productSchema>;

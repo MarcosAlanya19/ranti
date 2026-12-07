@@ -31,6 +31,8 @@ const VALUES: ProductFormValues = {
   baseUnit: BASE_UNITS.Unidad,
   productType: PRODUCT_TYPES.Good,
   saleAdvisory: '',
+  brandUuid: '',
+  minStock: '',
 };
 
 const PACKAGINGS: PackagingUpsertRow[] = [
@@ -86,6 +88,8 @@ describe('createProduct', () => {
       BASE_UNITS.Unidad,
       PRODUCT_TYPES.Good,
       null,
+      null,
+      null,
     ]);
 
     const [packagingSql1, packagingParams1] = executeMock.mock.calls[1] as [string, unknown[]];
@@ -121,16 +125,17 @@ describe('createProduct', () => {
     ]);
   });
 
-  it('stores the chosen sale advisory, and clears it when none is chosen', async () => {
-    await createProduct({ ...VALUES, saleAdvisory: 'receta_medica' });
+  it('stores advisory, brand and minimum stock, and clears them when left empty', async () => {
+    await createProduct({ ...VALUES, saleAdvisory: 'receta_medica', brandUuid: 'b1', minStock: '0' });
     const [insertSql, insertParams] = executeMock.mock.calls[0] as [string, unknown[]];
     expect(insertSql).toContain('sale_advisory');
-    expect(insertParams.at(-1)).toBe('receta_medica');
+    // A minimum of 0 is a choice ("only when it runs out"), not an empty field.
+    expect(insertParams.slice(-3)).toEqual(['receta_medica', 'b1', 0]);
 
     await updateProduct('p1', VALUES);
     const [updateSql, updateParams] = executeMock.mock.calls[1] as [string, unknown[]];
     expect(updateSql).toContain('sale_advisory = ?');
-    expect(updateParams.slice(-2)).toEqual([null, 'p1']);
+    expect(updateParams.slice(-4)).toEqual([null, null, null, 'p1']);
   });
 
   it('still creates the product inside a single writeTransaction when there are no presentations', async () => {
@@ -193,6 +198,8 @@ describe('updateProduct', () => {
       PRODUCT_STATUS.Active,
       BASE_UNITS.Unidad,
       PRODUCT_TYPES.Good,
+      null,
+      null,
       null,
       'p1',
     ]);

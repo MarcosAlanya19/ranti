@@ -20,6 +20,7 @@ const mockUseIsDesktop = vi.fn(() => true);
 vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => mockUseAuth(),
   useBranchName: () => 'Sucursal Centro',
+  useAssignedBranches: () => [],
   useRoleLabel: () => 'Rol',
   AUTH_STATUS,
 }));
@@ -59,6 +60,9 @@ vi.mock('@/lib/powersync', () => ({
   disconnectPowerSync: () => Promise.resolve(),
 }));
 
+vi.mock('@/features/branches/components', () => ({ BranchesPage: () => <div>Branches page</div> }));
+vi.mock('@/features/workers/components', () => ({ WorkersPage: () => <div>Workers page</div> }));
+vi.mock('@/features/brands/components', () => ({ BrandsPage: () => <div>Brands page</div> }));
 vi.mock('@/features/categories/components', () => ({
   CategoriesPage: () => <div>Categories page</div>,
 }));
@@ -96,6 +100,9 @@ const PAGE_LABEL: Record<string, string> = {
   [ROUTES.AUDIT]: 'Audit page',
   [ROUTES.PRODUCTS]: 'Products page',
   [ROUTES.CATEGORIES]: 'Categories page',
+  [ROUTES.BRANDS]: 'Brands page',
+  [ROUTES.WORKERS]: 'Workers page',
+  [ROUTES.BRANCHES]: 'Branches page',
   [ROUTES.DASHBOARD]: 'Dashboard page',
 };
 
@@ -112,6 +119,9 @@ const ADMIN_ONLY_ROUTES = [
   ROUTES.AUDIT,
   ROUTES.PRODUCTS,
   ROUTES.CATEGORIES,
+  ROUTES.BRANDS,
+  ROUTES.WORKERS,
+  ROUTES.BRANCHES,
   ROUTES.DASHBOARD,
 ];
 

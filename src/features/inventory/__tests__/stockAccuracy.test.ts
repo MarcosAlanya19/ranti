@@ -1,10 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { calculateStockAccuracy } from '../domain/stockAccuracy';
+import { calculateStockAccuracy, countEligibleBatches, toCountLines } from '../domain/stockAccuracy';
 import type { StockCountLine } from '../domain/stockAccuracy';
 
 function line(overrides: Partial<StockCountLine> & Pick<StockCountLine, 'batchUuid'>): StockCountLine {
   return { calculatedStock: 10, countedStock: 10, ...overrides };
 }
+
+describe('toCountLines', () => {
+  const BATCHES = [
+    { batchUuid: 'a', calculatedStock: 10 },
+    { batchUuid: 'b', calculatedStock: 10 },
+    { batchUuid: 'empty', calculatedStock: 0 },
+  ];
+
+  it('measures only what was counted: untouched batches are not exact by default', () => {
+    const lines = toCountLines(BATCHES, { a: 8 });
+
+    expect(lines).toEqual([{ batchUuid: 'a', calculatedStock: 10, countedStock: 8 }]);
+    expect(calculateStockAccuracy(lines).lineAccuracyPercent).toBe(0);
+    expect(countEligibleBatches(BATCHES, lines)).toBe(2);
+  });
+
+  it('takes a counted zero as a count', () => {
+    expect(toCountLines(BATCHES, { a: 0 })).toEqual([{ batchUuid: 'a', calculatedStock: 10, countedStock: 0 }]);
+  });
+
+  it('gives no credit for confirming that a sold-out batch is empty', () => {
+    const lines = toCountLines(BATCHES, { a: 8, empty: 0 });
+    expect(lines.map((counted) => counted.batchUuid)).toEqual(['a']);
+  });
+
+  it('counts units found in a batch the system believed sold out', () => {
+    const lines = toCountLines(BATCHES, { empty: 3 });
+
+    expect(lines).toEqual([{ batchUuid: 'empty', calculatedStock: 0, countedStock: 3 }]);
+    expect(countEligibleBatches(BATCHES, lines)).toBe(3);
+  });
+});
 
 describe('calculateStockAccuracy', () => {
   it('reports 100% on both metrics when every line matches', () => {

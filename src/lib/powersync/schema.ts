@@ -19,6 +19,7 @@ const products = new Table({
   description: column.text,
   unit_price: column.real,
   category_uuid: column.text,
+  brand_uuid: column.text,
   status: column.text,
   base_unit: column.text,
   product_type: column.text,
@@ -33,6 +34,31 @@ const categories = new Table({
   name: column.text,
   description: column.text,
   deleted_at: column.text,
+});
+
+// What a branch sells at a different price, or restocks at a different minimum. NULL in a
+// column means "use the general value" (025_branch_product_settings.sql).
+const branchProductSettings = new Table(
+  {
+    branch_uuid: column.text,
+    product_uuid: column.text,
+    packaging_uuid: column.text,
+    unit_price: column.real,
+    min_stock: column.integer,
+  },
+  { indexes: { branch_product: ['branch_uuid', 'product_uuid'] } },
+);
+
+// Same shape and same client-only deleted_at as categories.
+const brands = new Table({
+  name: column.text,
+  deleted_at: column.text,
+});
+
+// WHERE the signed-in user may operate: one row per assigned branch (015_multi_tenant.sql).
+const profileBranches = new Table({
+  profile_uuid: column.text,
+  branch_uuid: column.text,
 });
 
 // Shared catalog, read-only from the client — labels for `profiles.role`.
@@ -189,6 +215,8 @@ const inventoryAudits = new Table(
     quantity_accuracy: column.real,
     differences: column.integer,
     created_at: column.text,
+    // Coverage: how many batches there were to count (022_thesis_indicators.sql).
+    eligible_batches: column.integer,
   },
   { indexes: { branch_created: ['branch_uuid', 'created_at'] } },
 );
@@ -215,6 +243,9 @@ export const AppSchema = new Schema({
   [TABLES.BRANCHES]: branches,
   [TABLES.PRODUCTS]: products,
   [TABLES.PROFILES]: profiles,
+  [TABLES.PROFILE_BRANCHES]: profileBranches,
+  [TABLES.BRANDS]: brands,
+  [TABLES.BRANCH_PRODUCT_SETTINGS]: branchProductSettings,
   [TABLES.BATCHES]: batches,
   [TABLES.INVENTORY_MOVEMENTS]: inventoryMovements,
   [TABLES.SALES]: sales,

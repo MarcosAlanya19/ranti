@@ -2,6 +2,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { PackagingDraftRow, ProductFormValues } from '@/features/products/domain';
 import { usePackagingDraftEditor } from '@/features/products/hooks';
 import type {
+  BrandOption,
   CategoryOption,
   PackagingTypeOption,
   PackagingUpsertRow,
@@ -10,7 +11,7 @@ import type {
 import { Drawer } from '@/shared/components/Drawer';
 import { Form, SelectField, TextField } from '@/shared/components/form';
 import { Button, Text } from '@/shared/components/ui';
-import { PRODUCT_TYPE_LABELS, PRODUCT_TYPES } from '@/shared/constants';
+import { LOW_STOCK_THRESHOLD, PRODUCT_TYPE_LABELS, PRODUCT_TYPES } from '@/shared/constants';
 import { BASE_UNIT_OPTIONS, BASE_UNITS, unitLabel } from '@/shared/units';
 import { PackagingRow } from './PackagingRow';
 
@@ -49,6 +50,7 @@ interface ProductFormProps {
   categoryOptions: CategoryOption[];
   packagingTypeOptions: PackagingTypeOption[];
   saleAdvisoryOptions: SaleAdvisoryOption[];
+  brandOptions: BrandOption[];
   // Seeded ONCE by the caller (ProductPanel): [] when creating, the product's
   // existing rows (mapped through toDraftRow) when editing. This component is
   // remounted (via `key`) every time the panel targets a different product,
@@ -81,6 +83,7 @@ export function ProductForm({
   categoryOptions,
   packagingTypeOptions,
   saleAdvisoryOptions,
+  brandOptions,
   initialPackagingRows,
   onSubmit,
   isLoading,
@@ -90,6 +93,10 @@ export function ProductForm({
   const categorySelectOptions = [
     { value: '', label: 'Sin categoría' },
     ...categoryOptions.map((category) => ({ value: category.uuid, label: category.name })),
+  ];
+  const brandSelectOptions = [
+    { value: '', label: 'Sin marca' },
+    ...brandOptions.map((brand) => ({ value: brand.uuid, label: brand.name })),
   ];
   const advisorySelectOptions = [
     { value: '', label: 'Sin advertencia' },
@@ -247,6 +254,14 @@ export function ProductForm({
           type="number"
           rules={{ valueAsNumber: true }}
         />
+        {!isService && (
+          <TextField
+            name="minStock"
+            label="Stock mínimo (opcional)"
+            helperText={`Avisa cuando quede esta cantidad o menos. Vacío: ${LOW_STOCK_THRESHOLD}.`}
+          />
+        )}
+        {brandOptions.length > 0 && <SelectField name="brandUuid" label="Marca" options={brandSelectOptions} />}
         {/* A closed list, never free text. Absent when the catalog has no rows. */}
         {saleAdvisoryOptions.length > 0 && (
           <SelectField
@@ -257,7 +272,7 @@ export function ProductForm({
           />
         )}
         <div className="sm:col-span-2">
-          <TextField name="description" label="Descripción" />
+          <TextField name="description" label="Descripción (opcional)" />
         </div>
         {!isEditing && (
           <Text as="p" variant="label" className="text-text-2 sm:col-span-2">

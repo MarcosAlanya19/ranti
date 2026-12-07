@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, LoginPage, RequireAuth } from '@/features/auth/components';
+import { BranchesPage } from '@/features/branches/components';
+import { BrandsPage } from '@/features/brands/components';
 import { CategoriesPage } from '@/features/categories/components';
 import { DashboardPage } from '@/features/dashboard/components';
 import {
@@ -12,6 +14,7 @@ import {
 import { ProductsPage } from '@/features/products/components';
 import { ProfilePage } from '@/features/profile/components';
 import { PosPage } from '@/features/sales/components';
+import { WorkersPage } from '@/features/workers/components';
 import { ROLES, ROUTES } from '@/shared/constants';
 import { Toaster } from '@/shared/services/toast';
 import { AppLayout } from './AppLayout';
@@ -72,6 +75,30 @@ export function App() {
                 element={
                   <RequireAuth role={ROLES.Admin}>
                     <ProductsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path={ROUTES.BRANCHES}
+                element={
+                  <RequireAuth role={ROLES.Admin}>
+                    <BranchesPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path={ROUTES.WORKERS}
+                element={
+                  <RequireAuth role={ROLES.Admin}>
+                    <WorkersPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path={ROUTES.BRANDS}
+                element={
+                  <RequireAuth role={ROLES.Admin}>
+                    <BrandsPage />
                   </RequireAuth>
                 }
               />

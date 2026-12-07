@@ -63,7 +63,8 @@ const crossFeatureZones = FEATURES.map((feature) => ({
 }));
 
 export default tseslint.config(
-  { ignores: ['dist', 'dev-dist'] },
+  // supabase/functions runs on Deno (npm: imports, Deno globals), not in this app.
+  { ignores: ['dist', 'dev-dist', 'supabase/functions'] },
   {
     extends: [
       js.configs.recommended,

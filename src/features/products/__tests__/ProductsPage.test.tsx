@@ -16,6 +16,7 @@ vi.mock('@/features/products/hooks', () => ({
   useProducts: () => mockUseProducts(),
   useCategoryOptions: () => mockUseCategoryOptions(),
   usePackagingTypeOptions: () => [],
+  useBrandOptions: () => [{ uuid: 'b1', name: 'Bayer' }],
   useSaleAdvisoryOptions: () => [{ code: 'receta_medica', label: 'Requiere receta médica' }],
   useProductPackagings: () => ({ rows: [], isLoading: false }),
   toDraftRow: (row: { uuid: string; packagingType: string; conversionFactor: number }) => ({
@@ -59,6 +60,11 @@ const PRODUCT = {
   minStock: null,
   saleAdvisory: null,
   saleAdvisoryName: null,
+  brandUuid: null,
+  brandName: null,
+  isHandled: true,
+  branchUnitPrice: null,
+  branchMinStock: null,
   stock: 42,
 };
 
@@ -70,6 +76,8 @@ function baseHook(overrides: Record<string, unknown> = {}) {
     setSearch: vi.fn(),
     categoryUuid: '',
     setCategoryFilter: vi.fn(),
+    lowStockOnly: false,
+    setLowStockOnly: vi.fn(),
     page: 1,
     setPage: vi.fn(),
     pageCount: 1,
@@ -244,6 +252,58 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('dialog', { name: 'Editar producto' })).toBeInTheDocument();
     expect(screen.getByDisplayValue('Paracetamol')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /Presentaciones de/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the brand, judges stock by the product minimum, and keeps both when editing', async () => {
+    mockUseCategoryOptions.mockReturnValue([]);
+    mockUseProducts.mockReturnValue(
+      baseHook({ products: [{ ...PRODUCT, brandUuid: 'b1', brandName: 'Bayer', minStock: 50 }], totalCount: 1 }),
+    );
+    const user = userEvent.setup();
+
+    render(<ProductsPage />);
+    expect(screen.getByText('C1 · Bayer')).toBeInTheDocument();
+    // 42 in stock is plenty for the default limit of 5, and low for a minimum of 50.
+    expect(screen.getByRole('cell', { name: '42 unidades' }).className).toContain('text-warning-strong');
+
+    await user.click(screen.getByRole('button', { name: 'Editar Paracetamol' }));
+    expect(screen.getByLabelText('Marca')).toHaveValue('b1');
+    expect(screen.getByLabelText('Stock mínimo (opcional)')).toHaveValue('50');
+  });
+
+  it('shows the price and minimum of the current branch', () => {
+    mockUseCategoryOptions.mockReturnValue([]);
+    mockUseProducts.mockReturnValue(
+      baseHook({ products: [{ ...PRODUCT, branchUnitPrice: 14, branchMinStock: 60 }], totalCount: 1 }),
+    );
+    render(<ProductsPage />);
+
+    expect(screen.getByText('S/ 14.00')).toBeInTheDocument();
+    expect(screen.getByText('General S/ 12.50')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '42 unidades' }).className).toContain('text-warning-strong');
+  });
+
+  it('does not report a product the branch never handled as out of stock', () => {
+    mockUseCategoryOptions.mockReturnValue([]);
+    mockUseProducts.mockReturnValue(
+      baseHook({ products: [{ ...PRODUCT, stock: 0, isHandled: false }], totalCount: 1 }),
+    );
+    render(<ProductsPage />);
+
+    const cell = screen.getByRole('cell', { name: 'No se maneja en esta sede' });
+    expect(cell.className).not.toContain('text-danger');
+  });
+
+  it('filters by low stock', async () => {
+    const setLowStockOnly = vi.fn();
+    mockUseCategoryOptions.mockReturnValue([]);
+    mockUseProducts.mockReturnValue(baseHook({ setLowStockOnly }));
+    const user = userEvent.setup();
+
+    render(<ProductsPage />);
+    await user.click(screen.getByRole('button', { name: 'Stock bajo' }));
+
+    expect(setLowStockOnly).toHaveBeenCalledWith(true);
   });
 
   it('shows the advisory of a product and keeps it when editing', async () => {

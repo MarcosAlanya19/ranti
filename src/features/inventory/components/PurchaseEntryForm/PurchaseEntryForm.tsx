@@ -2,19 +2,20 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { purchaseEntrySchema } from '@/features/inventory/domain';
+import { packagingCost, purchaseEntrySchema, toBaseEntry } from '@/features/inventory/domain';
 import type { PurchaseEntryFormValues } from '@/features/inventory/domain';
 import { usePurchaseEntry } from '@/features/inventory/hooks';
 import type { Product } from '@/features/inventory/repository';
 import { Form, SelectField, TextField } from '@/shared/components/form';
 import { Button, Text } from '@/shared/components/ui';
-import { unitLabel } from '@/shared/units';
+import { formatQuantity, unitLabel } from '@/shared/units';
 import { ProductPicker } from '../ProductPicker';
 
 const DEFAULT_VALUES: PurchaseEntryFormValues = {
   batchMode: 'new',
   productUuid: '',
   batchUuid: '',
+  packagingUuid: '',
   batchNumber: '',
   expiryDate: '',
   unitCost: 0,
@@ -27,7 +28,7 @@ interface PurchaseEntryFormProps {
 
 export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const { batches, loadBatches, submit, isLoading } = usePurchaseEntry();
+  const { batches, packagings, loadProduct, submit, isLoading, error } = usePurchaseEntry();
 
   const form = useForm<PurchaseEntryFormValues>({
     resolver: zodResolver(purchaseEntrySchema),
@@ -35,19 +36,27 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
     defaultValues: DEFAULT_VALUES,
   });
   const { control, setValue, formState } = form;
-  const batchMode = useWatch({ control, name: 'batchMode' });
+  const [batchMode, packagingUuid, batchUuid, quantity, unitCost] = useWatch({
+    control,
+    name: ['batchMode', 'packagingUuid', 'batchUuid', 'quantity', 'unitCost'],
+  });
+  const packaging = packagings.find((candidate) => candidate.uuid === packagingUuid);
 
   function selectProduct(product: Product) {
     setSelectedProduct(product);
     setValue('productUuid', product.uuid, { shouldValidate: true });
     setValue('batchUuid', '', { shouldValidate: true });
-    void loadBatches(product.uuid);
+    setValue('packagingUuid', '');
+    void loadProduct(product.uuid);
   }
 
-  // Starts from the batch's last cost so an unchanged price needs no typing.
-  function prefillUnitCost(batchUuid: string) {
-    const batch = batches.find((candidate) => candidate.batchUuid === batchUuid);
-    if (batch) setValue('unitCost', batch.lastUnitCost, { shouldValidate: true });
+  // Starts from the batch's last cost so an unchanged price needs no typing. The stored
+  // cost is per base unit; the field asks for the cost of one of what is being bought.
+  function prefillUnitCost(nextBatchUuid: string, nextPackagingUuid: string) {
+    const batch = batches.find((candidate) => candidate.batchUuid === nextBatchUuid);
+    if (!batch) return;
+    const factor = packagings.find((candidate) => candidate.uuid === nextPackagingUuid)?.factor ?? 1;
+    setValue('unitCost', packagingCost(batch.lastUnitCost, factor), { shouldValidate: true });
   }
 
   async function onSubmit(values: PurchaseEntryFormValues) {
@@ -92,7 +101,9 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
             value: batch.batchUuid,
             label: `${batch.batchNumber} (stock: ${batch.stock})`,
           }))}
-          rules={{ onChange: (event: ChangeEvent<HTMLSelectElement>) => prefillUnitCost(event.target.value) }}
+          rules={{
+            onChange: (event: ChangeEvent<HTMLSelectElement>) => prefillUnitCost(event.target.value, packagingUuid),
+          }}
         />
       ) : (
         <>
@@ -101,9 +112,23 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
         </>
       )}
 
+      {selectedProduct && packagings.length > 0 && (
+        <SelectField
+          name="packagingUuid"
+          label="¿Cómo lo compras?"
+          options={[
+            { value: '', label: `Por ${unitLabel(selectedProduct.baseUnit)}` },
+            ...packagings.map((option) => ({ value: option.uuid, label: option.label })),
+          ]}
+          rules={{
+            onChange: (event: ChangeEvent<HTMLSelectElement>) => prefillUnitCost(batchUuid, event.target.value),
+          }}
+        />
+      )}
+
       <TextField
         name="unitCost"
-        label="Costo unitario (S/)"
+        label={packaging ? `Costo de 1 ${packaging.label} (S/)` : 'Costo unitario (S/)'}
         type="number"
         helperText={batchMode === 'existing' ? 'Costo de esta compra. Cámbialo si el precio varió.' : undefined}
         rules={{ valueAsNumber: true }}
@@ -117,7 +142,7 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
             type="number"
             rules={{ valueAsNumber: true }}
             trailing={
-              selectedProduct ? (
+              selectedProduct && !packaging ? (
                 <Text as="span" variant="label" className="text-text-3">
                   {unitLabel(selectedProduct.baseUnit)}
                 </Text>
@@ -126,6 +151,20 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
           />
         </div>
       </div>
+
+      {selectedProduct && packaging && quantity > 0 && unitCost >= 0 && (
+        <Text as="p" variant="label" className="font-normal">
+          Ingresan {formatQuantity(toBaseEntry({ quantity, unitCost }, packaging.factor).quantity, selectedProduct.baseUnit)}{' '}
+          a S/ {Number(toBaseEntry({ quantity, unitCost }, packaging.factor).unitCost.toFixed(4))} por{' '}
+          {unitLabel(selectedProduct.baseUnit)}.
+        </Text>
+      )}
+
+      {error && (
+        <Text variant="error" role="alert">
+          {error.message}
+        </Text>
+      )}
 
       <Button type="submit" disabled={!formState.isValid} isLoading={isLoading} fullWidth>
         Registrar entrada

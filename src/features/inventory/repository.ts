@@ -1,10 +1,11 @@
+import { derivePackagingLabel } from '@/features/products/domain';
 import { getPowerSync } from '@/lib/powersync';
 import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import type { MovementType } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
 import { roundMoney } from '@/shared/money';
 import { toBaseUnit, type BaseUnit } from '@/shared/units';
-import type { AuditSnapshot, InventoryMovementInput, NewBatch } from './domain';
+import type { AuditSnapshot, InventoryMovementInput, NewBatch, PurchasePackaging } from './domain';
 
 // Only module in this feature allowed to import lib/ — see docs/DESIGN_NOTES.md
 // for why product search is duplicated and why HAVING is dropped vs. sales/.
@@ -137,6 +138,36 @@ export async function getBatchesWithStock(
   }));
 }
 
+interface PurchasePackagingRow {
+  id: string;
+  label: string | null;
+  type_name: string | null;
+  conversion_factor: number;
+  base_unit: string | null;
+}
+
+// A fractional factor is left out, as in the POS list: the kardex only holds integers.
+export async function getPurchasePackagings(productUuid: string): Promise<PurchasePackaging[]> {
+  const rows = await getPowerSync().getAll<PurchasePackagingRow>(
+    `SELECT pk.id AS id, pk.label AS label, pt.display_name AS type_name,
+            pk.conversion_factor AS conversion_factor, p.base_unit AS base_unit
+     FROM ${TABLES.PRODUCT_PACKAGINGS} pk
+     JOIN ${TABLES.PRODUCTS} p ON p.id = pk.product_uuid
+     LEFT JOIN ${TABLES.PACKAGING_TYPES} pt ON pt.id = pk.packaging_type
+     WHERE pk.product_uuid = ? AND pk.deleted_at IS NULL AND pk.for_purchase = 1
+       AND pk.conversion_factor = CAST(pk.conversion_factor AS INTEGER)
+     ORDER BY pk.sort_order ASC`,
+    [productUuid],
+  );
+  return rows.map((row) => ({
+    uuid: row.id,
+    label:
+      row.label?.trim() ||
+      derivePackagingLabel(row.type_name ?? 'Presentación', row.conversion_factor, toBaseUnit(row.base_unit)),
+    factor: row.conversion_factor,
+  }));
+}
+
 interface StockByBatchRow {
   batch_uuid: string;
   product_uuid: string;
@@ -163,7 +194,7 @@ export async function getAllStockByBatch(branchUuid: string): Promise<BatchStock
      FROM ${TABLES.BATCHES} b
      JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
      LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
-     WHERE b.branch_uuid = ?
+     WHERE b.branch_uuid = ? AND p.deleted_at IS NULL
      GROUP BY b.id, b.product_uuid, p.name, b.batch_number, b.expiry_date
      ORDER BY p.name ASC, b.expiry_date ASC`,
     [branchUuid],
@@ -397,6 +428,7 @@ interface AuditRow {
   quantity_accuracy: number;
   differences: number;
   created_at: string;
+  eligible_batches: number | null;
 }
 
 export interface Audit {
@@ -408,12 +440,14 @@ export interface Audit {
   quantityAccuracy: number;
   differences: number;
   createdAt: string;
+  // Null on audits saved before coverage was recorded.
+  eligibleBatches: number | null;
 }
 
 export function auditsQuery(branchUuid: string): { sql: string; parameters: string[] } {
   return {
     sql: `SELECT id, branch_uuid, user_uuid, counted_batches, line_accuracy,
-                 quantity_accuracy, differences, created_at
+                 quantity_accuracy, differences, created_at, eligible_batches
           FROM ${TABLES.INVENTORY_AUDITS}
           WHERE branch_uuid = ?
           ORDER BY ${sqlNormalizedTimestamp('created_at')} DESC`,
@@ -431,14 +465,16 @@ export function mapAuditRow(row: AuditRow): Audit {
     quantityAccuracy: row.quantity_accuracy,
     differences: row.differences,
     createdAt: row.created_at,
+    eligibleBatches: row.eligible_batches,
   };
 }
 
 export async function createAudit(audit: AuditSnapshot): Promise<void> {
   await getPowerSync().execute(
     `INSERT INTO ${TABLES.INVENTORY_AUDITS}
-       (id, branch_uuid, user_uuid, counted_batches, line_accuracy, quantity_accuracy, differences, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, branch_uuid, user_uuid, counted_batches, line_accuracy, quantity_accuracy, differences, created_at,
+        eligible_batches)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       audit.uuid,
       audit.branchUuid,
@@ -448,6 +484,7 @@ export async function createAudit(audit: AuditSnapshot): Promise<void> {
       audit.quantityAccuracy,
       audit.differences,
       audit.createdAt,
+      audit.eligibleBatches,
     ],
   );
 }

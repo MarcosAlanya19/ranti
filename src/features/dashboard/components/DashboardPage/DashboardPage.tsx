@@ -62,8 +62,8 @@ function buildStockCsv(rows: StockDisplayRow[]): string {
 
 function buildExpiredCsv(rows: ExpiredDisplayRow[]): string {
   return buildCsv(
-    ['Semana', 'Sede', 'Lotes vencidos'],
-    rows.map((row) => [row.weekStart, row.branchName, row.expiredBatches]),
+    ['Semana', 'Sede', 'Productos vencidos', 'Lotes vencidos', 'Unidades vencidas'],
+    rows.map((row) => [row.weekStart, row.branchName, row.expiredProducts, row.expiredBatches, row.expiredUnits]),
   );
 }
 
@@ -403,7 +403,9 @@ export function DashboardPage() {
               columns={[
                 { key: 'weekStart', header: 'Semana', render: (row) => formatDate(row.weekStart) },
                 { key: 'branchName', header: 'Sede' },
+                { key: 'expiredProducts', header: 'Productos vencidos', align: 'right' },
                 { key: 'expiredBatches', header: 'Lotes vencidos', align: 'right' },
+                { key: 'expiredUnits', header: 'Unidades vencidas', align: 'right' },
               ]}
               rows={expiredRows}
               getRowKey={(row) => row.key}

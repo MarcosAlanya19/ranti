@@ -1,3 +1,4 @@
+import { cartLineKey } from '@/features/sales/domain';
 import type { SaleTicketData } from '@/features/sales/hooks';
 import { Button, Text } from '@/shared/components/ui';
 import { elapsedSeconds, formatDateTime } from '@/shared/datetime';
@@ -18,9 +19,9 @@ export function SaleTicket({ ticket, onNewSale }: SaleTicketProps) {
       </Text>
       <ul className="space-y-1">
         {ticket.items.map((item) => (
-          <li key={item.productUuid} className="flex justify-between">
+          <li key={cartLineKey(item)} className="flex justify-between gap-3">
             <Text as="span" variant="body">
-              {item.productName} x{item.quantity}
+              {item.packaging ? `${item.productName} (${item.packaging.label})` : item.productName} x{item.quantity}
             </Text>
             <Text as="span" variant="body">
               {formatPEN(multiplyMoney(item.unitPrice, item.quantity))}

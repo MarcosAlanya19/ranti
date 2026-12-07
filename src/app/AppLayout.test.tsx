@@ -13,10 +13,13 @@ const mockUsePendingAlertsPreview = vi.fn();
 const mockUseIsDesktop = vi.fn(() => true);
 const mockUseAuth = vi.fn();
 const mockUseRoleLabel = vi.fn();
+const mockUseAssignedBranches = vi.fn(() => [{ uuid: 'b1', name: 'Sucursal Centro' }]);
+const mockSelectBranch = vi.fn();
 
 vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => mockUseAuth(),
   useBranchName: () => 'Sucursal Centro',
+  useAssignedBranches: () => mockUseAssignedBranches(),
   useRoleLabel: () => mockUseRoleLabel(),
 }));
 
@@ -24,6 +27,7 @@ function mockProfile(role: 'admin' | 'seller') {
   mockUseAuth.mockReturnValue({
     profile: { uuid: 'u1', branchUuid: 'b1', role, fullName: 'Ana Torres' },
     signOut: mockSignOut,
+    selectBranch: mockSelectBranch,
   });
   mockUseRoleLabel.mockReturnValue(role === 'admin' ? 'Administrador' : 'Vendedor');
 }
@@ -55,6 +59,7 @@ const NAV = {
   sales: 'Punto de venta',
   products: 'Productos',
   categories: 'Categorías',
+  brands: 'Marcas',
   stock: 'Stock',
   entries: 'Entradas',
   adjustments: 'Ajustes',
@@ -361,5 +366,34 @@ describe('AppLayout', () => {
     await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
 
     expect(screen.queryByText('Ana Torres')).not.toBeInTheDocument();
+  });
+});
+
+describe('branch selector', () => {
+  beforeEach(() => {
+    mockUsePendingAlertsCount.mockReturnValue(0);
+    mockUsePendingAlertsPreview.mockReturnValue([]);
+    mockProfile('seller');
+  });
+
+  it('is not offered to a user with a single branch', async () => {
+    renderLayout();
+    await openUserMenu();
+
+    expect(screen.queryByRole('group', { name: 'Cambiar de sede' })).not.toBeInTheDocument();
+  });
+
+  it('switches branch from the user menu', async () => {
+    mockUseAssignedBranches.mockReturnValue([
+      { uuid: 'b1', name: 'Sede Centro' },
+      { uuid: 'b2', name: 'Sede Mercado' },
+    ]);
+    renderLayout();
+    const user = await openUserMenu();
+
+    expect(screen.getByRole('button', { name: 'Sede Centro' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Sede Mercado' }));
+
+    expect(mockSelectBranch).toHaveBeenCalledWith('b2');
   });
 });

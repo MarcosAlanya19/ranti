@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { compareIsoDates, startOfTodayIso } from '@/shared/datetime';
 
 const productUuidField = z.string().min(1, 'Selecciona un producto');
 const batchUuidField = z.string().min(1, 'Selecciona un lote');
@@ -13,6 +14,8 @@ const purchaseEntryShape = z.object({
   batchMode: z.enum(['new', 'existing']),
   productUuid: productUuidField,
   batchUuid: z.string(),
+  // '' means by base unit. quantity and unitCost below count THIS presentation.
+  packagingUuid: z.string(),
   batchNumber: z.string(),
   expiryDate: z.string(),
   unitCost: z.number({ error: 'El costo unitario debe ser un número' }),
@@ -34,6 +37,8 @@ export const purchaseEntrySchema = purchaseEntryShape.superRefine((values, ctx) 
   }
   if (!values.expiryDate) {
     ctx.addIssue({ code: 'custom', path: ['expiryDate'], message: 'La fecha de vencimiento es obligatoria' });
+  } else if (compareIsoDates(values.expiryDate, startOfTodayIso().slice(0, 10)) <= 0) {
+    ctx.addIssue({ code: 'custom', path: ['expiryDate'], message: 'La fecha de vencimiento debe ser futura' });
   }
 });
 export type PurchaseEntryFormValues = z.infer<typeof purchaseEntryShape>;

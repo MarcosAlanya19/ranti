@@ -36,6 +36,15 @@ describe('SaleTicket', () => {
     expect(screen.getByText(/Registrada en 45 s/)).toBeInTheDocument();
   });
 
+  it('names the presentation that was sold', () => {
+    const packaging = { uuid: 'box', label: 'Caja × 100 unidades', factor: 100 };
+    const items = [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 8.5, quantity: 2, packaging }];
+    render(<SaleTicket ticket={{ ...ticket, items }} onNewSale={vi.fn()} />);
+
+    expect(screen.getByText('Paracetamol (Caja × 100 unidades) x2')).toBeInTheDocument();
+    expect(screen.getByText('S/ 17.00')).toBeInTheDocument();
+  });
+
   it('lists how the sale was paid', () => {
     render(<SaleTicket ticket={ticket} onNewSale={vi.fn()} />);
 

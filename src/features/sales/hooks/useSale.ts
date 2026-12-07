@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/hooks';
 import { nowIso } from '@/shared/datetime';
 import { notify } from '@/shared/services/toast';
@@ -8,26 +8,25 @@ import {
   InsufficientStockError,
   PAYMENT_ERROR,
   addToCart,
+  baseQuantity,
+  baseUnitPrice,
   buildSaleMovement,
+  cartLineKey,
   cartLineTotal,
   cartTotal,
   pickBatchesFEFO,
   removeFromCart,
   resolvePayments,
   splitCartLineTotal,
+  subtractAllocations,
   updateQuantity,
 } from '../domain';
-import type { CartLine, PaymentError, PaymentSplit, SaleAdvisory, SaleMovementInput } from '../domain';
+import type { CartLine, PaymentError, PaymentSplit, SaleMovementInput } from '../domain';
 import * as repository from '../repository';
-import type { CreateSaleItemInput } from '../repository';
+import type { AvailableBatch, CreateSaleItemInput } from '../repository';
 import { usePaymentMethods } from './usePaymentMethods';
 
-export interface NewCartLine {
-  productUuid: string;
-  productName: string;
-  unitPrice: number;
-  advisory?: SaleAdvisory | null;
-}
+export type NewCartLine = Omit<CartLine, 'quantity'>;
 
 export interface SaleTicketData {
   saleUuid: string;
@@ -54,6 +53,14 @@ export function useSale() {
   const { profile } = useAuth();
   const [status, setStatus] = useState<SaleStatus>(SALE_STATUS.Idle);
   const [cart, setCart] = useState<CartLine[]>([]);
+  // The latest cart, readable outside a render. The domain functions throw when stock
+  // runs out, and an error thrown inside a setState updater escapes the caller's
+  // try/catch: it surfaces while rendering and blanks the whole app.
+  const cartRef = useRef<CartLine[]>([]);
+  const changeCart = useCallback((change: (current: CartLine[]) => CartLine[]) => {
+    cartRef.current = change(cartRef.current);
+    setCart(cartRef.current);
+  }, []);
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [ticket, setTicket] = useState<SaleTicketData | null>(null);
   const paymentMethods = usePaymentMethods();
@@ -80,45 +87,56 @@ export function useSale() {
   const total = cartTotal(cart);
   const paymentResolution = resolvePayments(total, paymentMethod, paymentSplits);
 
-  // OE.3 indicator: the timer starts here, on the user's click — never in an effect.
+  // OE.3 indicator: registration starts with the FIRST ACTION of a sale (typing in the
+  // search, picking a category, adding a product), not when the empty screen opens. A
+  // seller opens the next sale right after a ticket, and the wait for the next customer
+  // is not registration time. Called from user events, never from an effect; later calls
+  // of the same sale change nothing.
+  const beginTimer = useCallback(() => {
+    setStartedAt((current) => current ?? nowIso());
+  }, []);
+
   const startSale = useCallback(() => {
-    setStartedAt(nowIso());
-    setCart([]);
+    setStartedAt(null);
+    changeCart(() => []);
     setTicket(null);
     resetPayment();
     setStatus(SALE_STATUS.InProgress);
-  }, [resetPayment]);
+  }, [changeCart, resetPayment]);
 
   const addProduct = useCallback(
     async (product: NewCartLine, quantity: number) => {
       if (!profile) return;
+      beginTimer();
       try {
         const batches = await repository.getAvailableBatches(product.productUuid, profile.branchUuid);
         const availableStock = batches.reduce((sum, batch) => sum + batch.stock, 0);
-        setCart((current) => addToCart(current, { ...product, quantity }, availableStock));
+        changeCart((current) => addToCart(current, { ...product, quantity }, availableStock));
       } catch (caught) {
         notify.error(toSpanishErrorMessage(caught));
       }
     },
-    [profile],
+    [beginTimer, changeCart, profile],
   );
 
-  const removeItem = useCallback((productUuid: string) => {
-    setCart((current) => removeFromCart(current, productUuid));
-  }, []);
+  const removeItem = useCallback(
+    (lineKey: string) => changeCart((current) => removeFromCart(current, lineKey)),
+    [changeCart],
+  );
 
   const setQuantity = useCallback(
-    async (productUuid: string, quantity: number) => {
-      if (!profile) return;
+    async (lineKey: string, quantity: number) => {
+      const line = cartRef.current.find((candidate) => cartLineKey(candidate) === lineKey);
+      if (!profile || !line) return;
       try {
-        const batches = await repository.getAvailableBatches(productUuid, profile.branchUuid);
+        const batches = await repository.getAvailableBatches(line.productUuid, profile.branchUuid);
         const availableStock = batches.reduce((sum, batch) => sum + batch.stock, 0);
-        setCart((current) => updateQuantity(current, productUuid, quantity, availableStock));
+        changeCart((current) => updateQuantity(current, lineKey, quantity, availableStock));
       } catch (caught) {
         notify.error(toSpanishErrorMessage(caught));
       }
     },
-    [profile],
+    [changeCart, profile],
   );
 
   const confirmSale = useCallback(async () => {
@@ -146,10 +164,16 @@ export function useSale() {
       const saleUuid = crypto.randomUUID();
       const itemRows: CreateSaleItemInput[] = [];
       const movementRows: SaleMovementInput[] = [];
+      // Nothing is written until createSale, so the stock a line takes must be
+      // discounted here before the next line of the same product picks its batches.
+      const remainingByProduct = new Map<string, AvailableBatch[]>();
 
       for (const line of cart) {
-        const batches = await repository.getAvailableBatches(line.productUuid, profile.branchUuid);
-        const allocations = pickBatchesFEFO(batches, line.quantity);
+        const batches =
+          remainingByProduct.get(line.productUuid) ??
+          (await repository.getAvailableBatches(line.productUuid, profile.branchUuid));
+        const allocations = pickBatchesFEFO(batches, baseQuantity(line));
+        remainingByProduct.set(line.productUuid, subtractAllocations(batches, allocations));
         const lineTotals = splitCartLineTotal(
           cartLineTotal(line),
           allocations.map((allocation) => allocation.quantity),
@@ -165,9 +189,10 @@ export function useSale() {
             batchUuid: allocation.batchUuid,
             branchUuid: profile.branchUuid,
             quantity: allocation.quantity,
-            unitPrice: line.unitPrice,
+            unitPrice: baseUnitPrice(line),
             lineTotal: lineTotals[index],
             unitCost,
+            packagingUuid: line.packaging?.uuid ?? null,
           });
           movementRows.push(
             buildSaleMovement({
@@ -225,11 +250,11 @@ export function useSale() {
   // nothing was written to the DB yet, this only resets local UI state.
   const discardSale = useCallback(() => {
     setStatus(SALE_STATUS.Idle);
-    setCart([]);
+    changeCart(() => []);
     setStartedAt(null);
     setTicket(null);
     resetPayment();
-  }, [resetPayment]);
+  }, [changeCart, resetPayment]);
 
   return {
     status,
@@ -248,6 +273,7 @@ export function useSale() {
     paymentRemainder: paymentResolution.ok ? paymentResolution.remainder : null,
     paymentError: paymentResolution.ok ? null : PAYMENT_ERROR_MESSAGES[paymentResolution.error],
     startSale,
+    beginTimer,
     addProduct,
     removeItem,
     setQuantity,

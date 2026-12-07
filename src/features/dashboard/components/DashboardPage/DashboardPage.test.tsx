@@ -176,13 +176,15 @@ describe('DashboardPage', () => {
     mockUseDashboard.mockReturnValue({
       ...BASE_HOOK_RESULT,
       view: 'expired',
-      expiredRows: [{ key: 'b1-2026-06-01', branchName: 'Sede Centro', weekStart: '2026-06-01', expiredBatches: 3 }],
+      expiredRows: [{ key: 'b1-2026-06-01', branchName: 'Sede Centro', weekStart: '2026-06-01', expiredProducts: 2, expiredBatches: 3, expiredUnits: 41 }],
     });
 
     render(<DashboardPage />);
 
     expect(await screen.findByRole('img', { name: 'Lotes vencidos por semana' })).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '3' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '41' })).toBeInTheDocument();
   });
 
   it('shows profit, margin and losses as separate figures in the "Margen" view', async () => {

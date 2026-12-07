@@ -3,6 +3,7 @@ import type { ProductFormValues } from '@/features/products/domain';
 import type { ProductWithStock } from '@/features/products/hooks';
 import { toDraftRow, useProductPackagings } from '@/features/products/hooks';
 import type {
+  BrandOption,
   CategoryOption,
   PackagingTypeOption,
   PackagingUpsertRow,
@@ -20,6 +21,7 @@ interface ProductPanelProps {
   categoryOptions: CategoryOption[];
   packagingTypeOptions: PackagingTypeOption[];
   saleAdvisoryOptions: SaleAdvisoryOption[];
+  brandOptions: BrandOption[];
   onSubmit: (
     values: ProductFormValues,
     packagings: PackagingUpsertRow[],
@@ -42,6 +44,7 @@ export function ProductPanel({
   categoryOptions,
   packagingTypeOptions,
   saleAdvisoryOptions,
+  brandOptions,
   onSubmit,
   isLoading,
 }: ProductPanelProps) {
@@ -77,6 +80,7 @@ export function ProductPanel({
       categoryOptions={categoryOptions}
       packagingTypeOptions={packagingTypeOptions}
       saleAdvisoryOptions={saleAdvisoryOptions}
+      brandOptions={brandOptions}
       initialPackagingRows={isEditing ? existingRows.map(toDraftRow) : []}
       onSubmit={onSubmit}
       isLoading={isLoading}

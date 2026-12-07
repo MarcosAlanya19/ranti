@@ -12,8 +12,9 @@ describe('purchaseEntrySchema', () => {
       batchMode: 'new',
       productUuid: 'p1',
       batchUuid: '',
+      packagingUuid: '',
       batchNumber: 'B-001',
-      expiryDate: '2026-12-31',
+      expiryDate: '2099-12-31',
       unitCost: 3,
       quantity: 10,
       ...overrides,
@@ -51,6 +52,10 @@ describe('purchaseEntrySchema', () => {
   it('requires a batch number on the new-batch variant', () => {
     const result = purchaseEntrySchema.safeParse(values({ batchNumber: '  ' }));
     expect(result.success).toBe(false);
+  });
+
+  it('rejects an expiry date that already passed', () => {
+    expect(purchaseEntrySchema.safeParse(values({ expiryDate: '2020-01-01' })).success).toBe(false);
   });
 
   it('requires a selected batch on the existing-batch variant', () => {

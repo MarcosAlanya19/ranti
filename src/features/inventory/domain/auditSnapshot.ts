@@ -6,6 +6,8 @@ export interface AuditSnapshotParams {
   branchUuid: string;
   userUuid: string;
   createdAt: string;
+  // Batches there were to count; countedBatches / eligibleBatches is the coverage.
+  eligibleBatches: number;
 }
 
 export interface AuditSnapshot extends AuditSnapshotParams {

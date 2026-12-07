@@ -38,6 +38,7 @@ function baseSale(overrides: Record<string, unknown> = {}) {
     startedAt: '2026-07-11T10:00:00.000Z',
     ticket: null,
     startSale: vi.fn(),
+    beginTimer: vi.fn(),
     addProduct: vi.fn(),
     removeItem: vi.fn(),
     setQuantity: vi.fn(),
@@ -77,6 +78,25 @@ describe('NewSaleModal', () => {
     renderModal();
 
     expect(screen.getByText('0:00')).toBeInTheDocument();
+  });
+
+  it('starts the timer on the first keystroke or category, not when the screen opens', async () => {
+    mockUseCategories.mockReturnValue({ categories: [{ uuid: 'cat-1', name: 'Analgésicos' }] });
+    mockUsePosProducts.mockReturnValue({ products: [], isLoading: false });
+    const beginTimer = vi.fn();
+    const user = userEvent.setup();
+
+    const { unmount } = renderModal({ startedAt: null, beginTimer });
+    expect(beginTimer).not.toHaveBeenCalled();
+    expect(screen.queryByText('Tiempo:')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Buscar producto'), 'p');
+    expect(beginTimer).toHaveBeenCalledTimes(1);
+    unmount();
+
+    beginTimer.mockClear();
+    renderModal({ startedAt: null, beginTimer });
+    await user.click(screen.getByRole('button', { name: 'Analgésicos' }));
+    expect(beginTimer).toHaveBeenCalledTimes(1);
   });
 
   it('renders "Todas" plus one chip per category, filtering the product list on click', async () => {
@@ -219,6 +239,60 @@ describe('NewSaleModal', () => {
     await user.click(screen.getByRole('button', { name: 'Confirmar venta' }));
 
     expect(confirmSale).toHaveBeenCalledTimes(1);
+  });
+
+  it('sells a box and loose units of one product from the same stock', async () => {
+    const packaging = { uuid: 'box', label: 'Caja × 100 unidades', factor: 100 };
+    mockUseCategories.mockReturnValue({ categories: [] });
+    mockUsePosProducts.mockReturnValue({
+      products: [
+        { uuid: 'p1', name: 'Paracetamol', unitPrice: 0.1, stock: 150, packaging: null },
+        { uuid: 'p1', name: 'Paracetamol', unitPrice: 8.5, stock: 150, packaging },
+      ],
+      isLoading: false,
+    });
+    const addProduct = vi.fn();
+    const setQuantity = vi.fn();
+    const user = userEvent.setup();
+
+    const { unmount } = renderModal({ addProduct });
+    expect(screen.getByText('Stock: 150')).toBeInTheDocument();
+    expect(screen.getByText('Stock: 1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Agregar Paracetamol (Caja × 100 unidades) al carrito' }));
+    expect(addProduct).toHaveBeenCalledWith(expect.objectContaining({ unitPrice: 8.5, packaging }), 1);
+    unmount();
+
+    // With the box in the cart, 50 units are left: no second box, but loose units still fit.
+    renderModal({
+      setQuantity,
+      total: 8.5,
+      cart: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 8.5, quantity: 1, packaging }],
+    });
+    expect(screen.getByRole('button', { name: 'Agregar Paracetamol (Caja × 100 unidades) al carrito' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Agregar una unidad de Paracetamol (Caja × 100 unidades)' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Agregar Paracetamol al carrito' })).toBeEnabled();
+  });
+
+  it('says when the stock does not fill one presentation', () => {
+    mockUseCategories.mockReturnValue({ categories: [] });
+    mockUsePosProducts.mockReturnValue({
+      products: [
+        {
+          uuid: 'p1',
+          name: 'Paracetamol',
+          unitPrice: 8.5,
+          stock: 60,
+          packaging: { uuid: 'box', label: 'Caja × 100 unidades', factor: 100 },
+        },
+      ],
+      isLoading: false,
+    });
+
+    renderModal();
+
+    expect(screen.getByText('No alcanza')).toBeInTheDocument();
   });
 
   it('warns about a product without blocking its sale', async () => {

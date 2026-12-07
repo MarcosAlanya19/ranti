@@ -38,6 +38,8 @@ export interface WeeklyExpiredRow {
   branchUuid: string;
   weekStart: string;
   expiredBatches: number;
+  expiredProducts: number;
+  expiredUnits: number;
 }
 
 export interface AvgSaleTimeRow {
@@ -110,6 +112,8 @@ interface WeeklyExpiredRawRow {
   branch_uuid: string;
   week_start: string;
   expired_batches: number;
+  expired_products: number;
+  expired_units: number;
 }
 
 interface AvgSaleTimeRawRow {
@@ -181,7 +185,7 @@ export async function fetchCurrentStock(branchUuid?: string): Promise<CurrentSto
 export async function fetchWeeklyExpired(branchUuid?: string): Promise<WeeklyExpiredRow[]> {
   let query = supabase
     .from(DASHBOARD_SOURCE_VIEW[DASHBOARD_VIEW.Expired])
-    .select('branch_uuid, week_start, expired_batches');
+    .select('branch_uuid, week_start, expired_batches, expired_products, expired_units');
   if (branchUuid) query = query.eq('branch_uuid', branchUuid);
 
   const { data, error } = await query.order('week_start', { ascending: false });
@@ -191,6 +195,8 @@ export async function fetchWeeklyExpired(branchUuid?: string): Promise<WeeklyExp
     branchUuid: row.branch_uuid,
     weekStart: row.week_start,
     expiredBatches: row.expired_batches,
+    expiredProducts: row.expired_products,
+    expiredUnits: row.expired_units,
   }));
 }
 

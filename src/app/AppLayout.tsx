@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { ALERT_SEVERITY, alertSeverity } from '@/features/alerts/domain';
 import type { AlertSeverity } from '@/features/alerts/domain';
 import { usePendingAlertsCount, usePendingAlertsPreview } from '@/features/alerts/hooks';
-import { useAuth, useBranchName, useRoleLabel } from '@/features/auth/hooks';
+import { useAssignedBranches, useAuth, useBranchName, useRoleLabel } from '@/features/auth/hooks';
 import { BRANDING } from '@/shared/branding';
 import { Button, Logo, Text } from '@/shared/components/ui';
 import { ROLES, ROUTES } from '@/shared/constants';
@@ -12,6 +12,7 @@ import { FailedUploadsWarning } from './FailedUploadsWarning';
 import {
   ArrowDownTrayIcon,
   BellIcon,
+  BoxIcon,
   CartIcon,
   ChartIcon,
   ChevronDownIcon,
@@ -23,6 +24,7 @@ import {
   SlidersIcon,
   StackIcon,
   TagIcon,
+  UsersIcon,
 } from './icons';
 import { StoragePersistenceWarning } from './StoragePersistenceWarning';
 import { SyncStatus } from './SyncStatus';
@@ -81,6 +83,12 @@ const NAV_GROUPS: SidebarNavGroup[] = [
         adminOnly: true,
       },
       {
+        to: ROUTES.BRANDS,
+        title: 'Marcas',
+        Icon: BoxIcon,
+        adminOnly: true,
+      },
+      {
         to: ROUTES.STOCK,
         title: 'Stock',
         Icon: StackIcon,
@@ -116,6 +124,23 @@ const NAV_GROUPS: SidebarNavGroup[] = [
         to: ROUTES.DASHBOARD,
         title: 'Dashboard',
         Icon: ChartIcon,
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    label: 'Administración',
+    items: [
+      {
+        to: ROUTES.WORKERS,
+        title: 'Trabajadores',
+        Icon: UsersIcon,
+        adminOnly: true,
+      },
+      {
+        to: ROUTES.BRANCHES,
+        title: 'Sedes',
+        Icon: MapPinIcon,
         adminOnly: true,
       },
     ],
@@ -183,7 +208,8 @@ function initials(fullName?: string): string {
 }
 
 export function AppLayout() {
-  const { profile, signOut } = useAuth();
+  const { profile, selectBranch, signOut } = useAuth();
+  const assignedBranches = useAssignedBranches(profile?.uuid);
   const branchName = useBranchName(profile?.branchUuid);
   const roleLabel = useRoleLabel(profile?.role);
   const pendingAlertsCount = usePendingAlertsCount();
@@ -371,6 +397,34 @@ export function AppLayout() {
                       )}
                     </div>
                   </div>
+                  {assignedBranches.length > 1 && (
+                    <div
+                      role="group"
+                      aria-label="Cambiar de sede"
+                      className="flex flex-col gap-0.5 border-b border-nav-border p-1.5"
+                    >
+                      {assignedBranches.map((branch) => {
+                        const isCurrent = branch.uuid === profile?.branchUuid;
+                        return (
+                          <button
+                            key={branch.uuid}
+                            type="button"
+                            aria-pressed={isCurrent}
+                            onClick={() => {
+                              selectBranch(branch.uuid);
+                              setAvatarOpen(false);
+                            }}
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-nav-active ${
+                              isCurrent ? 'bg-nav-active font-medium text-nav-text' : 'text-nav-text-2'
+                            }`}
+                          >
+                            <MapPinIcon size={13} />
+                            {branch.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="flex flex-col gap-0.5 p-1.5">
                     <Link
                       to={ROUTES.PROFILE}
@@ -436,7 +490,9 @@ export function AppLayout() {
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col gap-6 px-5 py-6">
-          <Outlet />
+          {/* Remounts on a branch change: a half-filled form or cart of one branch must
+              never be saved in another. */}
+          <Outlet key={profile?.branchUuid} />
         </main>
       </div>
     </div>

@@ -13,6 +13,8 @@ function values(overrides: Record<string, unknown> = {}) {
     baseUnit: BASE_UNITS.Unidad,
     productType: 'good',
     saleAdvisory: '',
+    brandUuid: '',
+    minStock: '',
     ...overrides,
   };
 }

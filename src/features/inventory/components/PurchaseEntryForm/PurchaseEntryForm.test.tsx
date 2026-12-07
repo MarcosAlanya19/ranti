@@ -9,7 +9,8 @@ const submit = vi.fn();
 vi.mock('@/features/inventory/hooks', () => ({
   usePurchaseEntry: () => ({
     batches: [{ batchUuid: 'b1', batchNumber: 'L-1', expiryDate: '2027-01-01', stock: 4, lastUnitCost: 2.5 }],
-    loadBatches: vi.fn(),
+    packagings: [{ uuid: 'box', label: 'Caja × 100 unidades', factor: 100 }],
+    loadProduct: vi.fn(),
     submit,
     isLoading: false,
   }),
@@ -41,6 +42,31 @@ describe('PurchaseEntryForm', () => {
     await waitFor(() =>
       expect(submit).toHaveBeenCalledWith(
         expect.objectContaining({ batchMode: 'existing', batchUuid: 'b1', unitCost: 3.2 }),
+      ),
+    );
+  });
+
+  it('buys by box: asks the cost of a box and shows what enters the stock', async () => {
+    submit.mockResolvedValue({ ok: true, value: undefined });
+    const user = userEvent.setup();
+    render(<PurchaseEntryForm />);
+
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+    await user.click(screen.getByRole('button', { name: 'Lote existente' }));
+    await user.selectOptions(screen.getByLabelText('Lote'), 'b1');
+    await user.selectOptions(screen.getByLabelText('¿Cómo lo compras?'), 'box');
+
+    // 2.50 per unit is 250 per box of 100.
+    expect(screen.getByLabelText('Costo de 1 Caja × 100 unidades (S/)')).toHaveValue(250);
+
+    await user.clear(screen.getByLabelText('Cantidad'));
+    await user.type(screen.getByLabelText('Cantidad'), '2');
+    expect(screen.getByText(/Ingresan 200 unidades a S\/ 2\.5 por unidad\./)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Registrar entrada' }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ packagingUuid: 'box', quantity: 2, unitCost: 250 }),
       ),
     );
   });

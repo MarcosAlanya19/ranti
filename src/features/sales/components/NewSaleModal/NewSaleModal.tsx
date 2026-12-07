@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CartIcon, MinusIcon, PlusIcon, TrashIcon, WarningTriangleIcon } from '@/app/icons';
 import { useCategories } from '@/features/categories/hooks';
-import { ADVISORY_SEVERITY } from '@/features/sales/domain';
+import { ADVISORY_SEVERITY, baseQuantityInCart, cartLineKey } from '@/features/sales/domain';
 import type { AdvisorySeverity } from '@/features/sales/domain';
 import { SALE_STATUS, usePosProducts, type useSale } from '@/features/sales/hooks';
 import { EmptyState } from '@/shared/components/EmptyState';
@@ -9,7 +9,7 @@ import { Modal } from '@/shared/components/Modal';
 import { SearchField } from '@/shared/components/SearchField';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { Button, IconButton, Text } from '@/shared/components/ui';
-import { LOW_STOCK_THRESHOLD } from '@/shared/constants';
+import { isLowStock } from '@/shared/constants';
 import { formatPEN, multiplyMoney } from '@/shared/money';
 import { PaymentPicker } from '../PaymentPicker';
 import { SaleTicket } from '../SaleTicket';
@@ -31,13 +31,18 @@ const ADVISORY_CLASSES: Record<AdvisorySeverity, string> = {
   [ADVISORY_SEVERITY.Warning]: 'bg-warning/10 text-warning-strong',
 };
 
-// Stock badge for a product-list row: neutral, warning (low), or danger (none).
-function stockPresentation(stock: number) {
-  if (stock <= 0) return { label: 'Sin stock', className: 'font-medium text-danger' };
-  if (stock <= LOW_STOCK_THRESHOLD) {
-    return { label: `Stock: ${stock}`, className: 'font-medium text-warning' };
+// Stock badge for a product-list row: neutral, warning (low), or danger (none). Counts
+// what the card sells — whole boxes on a box card — while "low" is judged on the
+// product's own units, so one full box of 100 is not a warning. The `!` is needed:
+// Text's own color is emitted after text-danger and would win.
+function stockPresentation(stock: number, factor: number, minStock: number | null) {
+  if (stock <= 0) return { label: 'Sin stock', className: 'font-medium text-danger!' };
+  const sellable = Math.floor(stock / factor);
+  if (sellable === 0) return { label: 'No alcanza', className: 'font-medium text-danger!' };
+  if (isLowStock(stock, minStock)) {
+    return { label: `Stock: ${sellable}`, className: 'font-medium text-warning' };
   }
-  return { label: `Stock: ${stock}`, className: '' };
+  return { label: `Stock: ${sellable}`, className: '' };
 }
 
 export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalProps) {
@@ -50,8 +55,12 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
     categoryUuid,
   });
 
+  function chooseCategory(uuid: string) {
+    sale.beginTimer();
+    setCategoryUuid(uuid);
+  }
+
   const showTicket = sale.status === SALE_STATUS.Done && sale.ticket !== null;
-  const cartQuantityByProduct = new Map(sale.cart.map((line) => [line.productUuid, line.quantity]));
   const stockByProduct = new Map(products.map((product) => [product.uuid, product.stock]));
 
   return (
@@ -75,7 +84,12 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
-            <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+            {/* onInput on the section: it fires on the first keystroke, while SearchField only
+                reports a search once typing pauses (OE.3). */}
+            <section
+              className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
+              onInput={sale.beginTimer}
+            >
               <SearchField
                 value={search}
                 onSearch={setSearch}
@@ -90,7 +104,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                   shape="pill"
                   className="shrink-0"
                   variant={categoryUuid === ALL_CATEGORIES_VALUE ? 'tint' : 'ghost'}
-                  onClick={() => setCategoryUuid(ALL_CATEGORIES_VALUE)}
+                  onClick={() => chooseCategory(ALL_CATEGORIES_VALUE)}
                 >
                   Todas
                 </Button>
@@ -102,7 +116,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                     shape="pill"
                     className="shrink-0"
                     variant={categoryUuid === category.uuid ? 'tint' : 'ghost'}
-                    onClick={() => setCategoryUuid(category.uuid)}
+                    onClick={() => chooseCategory(category.uuid)}
                   >
                     {category.name}
                   </Button>
@@ -114,20 +128,29 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                   <Skeleton lines={3} className="h-12 w-full" />
                 ) : products.length === 0 ? (
                   <Text variant="body" className="text-text-3">
-                    No se encontraron productos.
+                    {search || categoryUuid
+                      ? 'No se encontraron productos en esta sede.'
+                      : 'Esta sede aún no maneja productos. Registra una entrada para empezar a venderlos.'}
                   </Text>
                 ) : (
                   <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
                     {products.map((product) => {
-                      const inCart = cartQuantityByProduct.get(product.uuid) ?? 0;
-                      const stock = stockPresentation(product.stock);
-                      const canAdd = product.stock > 0 && inCart < product.stock;
+                      const factor = product.packaging?.factor ?? 1;
+                      const inCart = baseQuantityInCart(sale.cart, product.uuid);
+                      const stock = stockPresentation(product.stock, factor, product.minStock);
+                      const canAdd = inCart + factor <= product.stock;
+                      const addLabel = product.packaging
+                        ? `Agregar ${product.name} (${product.packaging.label}) al carrito`
+                        : `Agregar ${product.name} al carrito`;
 
                       return (
                         <li
-                          key={product.uuid}
+                          key={cartLineKey({
+                            productUuid: product.uuid,
+                            packaging: product.packaging,
+                          })}
                           className={`flex flex-col gap-2 rounded-lg border border-border p-3 ${
-                            product.stock <= 0 ? 'opacity-60' : ''
+                            product.stock < factor ? 'opacity-60' : ''
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -135,6 +158,11 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                               <Text as="span" variant="body" className="truncate">
                                 {product.name}
                               </Text>
+                              {product.packaging && (
+                                <Text as="span" variant="label" className="truncate font-normal">
+                                  {product.packaging.label}
+                                </Text>
+                              )}
                               {product.advisory && (
                                 <span
                                   className={`mt-1 flex w-fit items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${ADVISORY_CLASSES[product.advisory.severity]}`}
@@ -146,7 +174,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                             </div>
                             <IconButton
                               Icon={PlusIcon}
-                              label={`Agregar ${product.name} al carrito`}
+                              label={addLabel}
                               disabled={!canAdd}
                               onClick={() =>
                                 void sale.addProduct(
@@ -154,6 +182,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                                     productUuid: product.uuid,
                                     productName: product.name,
                                     unitPrice: product.unitPrice,
+                                    packaging: product.packaging,
                                     advisory: product.advisory,
                                   },
                                   1,
@@ -198,12 +227,20 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {sale.cart.map((line) => {
+                      const key = cartLineKey(line);
                       const stock = stockByProduct.get(line.productUuid);
-                      const canIncrement = stock === undefined || line.quantity < stock;
+                      const canIncrement =
+                        stock === undefined ||
+                        baseQuantityInCart(sale.cart, line.productUuid) +
+                          (line.packaging?.factor ?? 1) <=
+                          stock;
+                      const lineName = line.packaging
+                        ? `${line.productName} (${line.packaging.label})`
+                        : line.productName;
 
                       return (
                         <li
-                          key={line.productUuid}
+                          key={key}
                           className="flex flex-col gap-2 rounded-lg border border-border p-2"
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -211,6 +248,11 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                               <Text as="span" variant="body" className="truncate">
                                 {line.productName}
                               </Text>
+                              {line.packaging && (
+                                <Text as="span" variant="label" className="truncate font-normal">
+                                  {line.packaging.label}
+                                </Text>
+                              )}
                               <Text
                                 as="span"
                                 variant="label"
@@ -222,11 +264,9 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                             <div className="flex flex-none items-center gap-2">
                               <IconButton
                                 Icon={MinusIcon}
-                                label={`Quitar una unidad de ${line.productName}`}
+                                label={`Quitar una unidad de ${lineName}`}
                                 disabled={line.quantity <= 1}
-                                onClick={() =>
-                                  void sale.setQuantity(line.productUuid, line.quantity - 1)
-                                }
+                                onClick={() => void sale.setQuantity(key, line.quantity - 1)}
                               />
                               <Text
                                 as="span"
@@ -237,17 +277,15 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                               </Text>
                               <IconButton
                                 Icon={PlusIcon}
-                                label={`Agregar una unidad de ${line.productName}`}
+                                label={`Agregar una unidad de ${lineName}`}
                                 disabled={!canIncrement}
-                                onClick={() =>
-                                  void sale.setQuantity(line.productUuid, line.quantity + 1)
-                                }
+                                onClick={() => void sale.setQuantity(key, line.quantity + 1)}
                               />
                               <IconButton
                                 Icon={TrashIcon}
                                 variant="danger"
-                                label={`Quitar ${line.productName} del carrito`}
-                                onClick={() => sale.removeItem(line.productUuid)}
+                                label={`Quitar ${lineName} del carrito`}
+                                onClick={() => sale.removeItem(key)}
                               />
                             </div>
                           </div>

@@ -36,6 +36,8 @@ export interface ExpiredDisplayRow {
   branchName: string;
   weekStart: string;
   expiredBatches: number;
+  expiredProducts: number;
+  expiredUnits: number;
 }
 
 export interface SaleTimeDisplayRow {
@@ -112,6 +114,8 @@ function toExpiredRows(rows: WeeklyExpiredRow[], branches: Branch[]): ExpiredDis
     branchName: branchNameOf(branches, row.branchUuid),
     weekStart: row.weekStart,
     expiredBatches: row.expiredBatches,
+    expiredProducts: row.expiredProducts,
+    expiredUnits: row.expiredUnits,
   }));
 }
 

@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { BanIcon, BoxIcon, CheckIcon, CopyIcon, LayersIcon, PencilIcon } from '@/app/icons';
+import { BanIcon, BoxIcon, CheckIcon, CopyIcon, LayersIcon, MapPinIcon, PencilIcon } from '@/app/icons';
 import { PRODUCT_STATUS, productSchema } from '@/features/products/domain';
 import type { ProductFormValues } from '@/features/products/domain';
 import {
+  useBrandOptions,
   useCategoryOptions,
   usePackagingTypeOptions,
   useProducts,
@@ -21,9 +22,10 @@ import { Select } from '@/shared/components/Select';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { Table } from '@/shared/components/Table';
 import { Button, IconButton } from '@/shared/components/ui';
-import { LOW_STOCK_THRESHOLD, PRODUCT_TYPES } from '@/shared/constants';
+import { isLowStock, PRODUCT_TYPES } from '@/shared/constants';
 import { formatPEN } from '@/shared/money';
 import { BASE_UNITS, quantityUnitLabel } from '@/shared/units';
+import { BranchPricesPanel } from '../BranchPrices';
 import { ProductPanel } from '../ProductForm';
 
 const EMPTY_VALUES: ProductFormValues = {
@@ -36,6 +38,8 @@ const EMPTY_VALUES: ProductFormValues = {
   baseUnit: BASE_UNITS.Unidad,
   productType: PRODUCT_TYPES.Good,
   saleAdvisory: '',
+  brandUuid: '',
+  minStock: '',
 };
 
 // Component-layer mapping (domain stays label/color-free, see DESIGN_NOTES.md).
@@ -55,9 +59,10 @@ function totalLabel(totalCount: number): string {
 
 // Same three tiers the POS product list uses, so a quantity that reads as
 // "running low" behind the counter reads the same way in the catalog.
-function stockClassName(stock: number): string {
+function stockClassName({ stock, minStock, branchMinStock, isHandled }: ProductWithStock): string {
+  if (!isHandled) return '';
   if (stock <= 0) return 'font-medium text-danger';
-  if (stock <= LOW_STOCK_THRESHOLD) return 'font-medium text-warning-strong';
+  if (isLowStock(stock, branchMinStock ?? minStock)) return 'font-medium text-warning-strong';
   return '';
 }
 
@@ -73,6 +78,8 @@ export function ProductsPage() {
     setSearch,
     categoryUuid,
     setCategoryFilter,
+    lowStockOnly,
+    setLowStockOnly,
     page,
     setPage,
     pageCount,
@@ -87,8 +94,10 @@ export function ProductsPage() {
   const categoryOptions = useCategoryOptions();
   const packagingTypeOptions = usePackagingTypeOptions();
   const saleAdvisoryOptions = useSaleAdvisoryOptions();
+  const brandOptions = useBrandOptions();
   const [editingProduct, setEditingProduct] = useState<ProductWithStock | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [pricingProduct, setPricingProduct] = useState<ProductWithStock | null>(null);
   const [deactivatingProduct, setDeactivatingProduct] = useState<ProductWithStock | null>(null);
 
   const form = useForm<ProductFormValues>({
@@ -115,6 +124,8 @@ export function ProductsPage() {
       baseUnit: product.baseUnit,
       productType: product.productType,
       saleAdvisory: product.saleAdvisory ?? '',
+      brandUuid: product.brandUuid ?? '',
+      minStock: product.minStock === null ? '' : String(product.minStock),
     });
     setIsModalOpen(true);
   }
@@ -133,6 +144,8 @@ export function ProductsPage() {
       baseUnit: product.baseUnit,
       productType: product.productType,
       saleAdvisory: product.saleAdvisory ?? '',
+      brandUuid: product.brandUuid ?? '',
+      minStock: product.minStock === null ? '' : String(product.minStock),
     });
     setIsModalOpen(true);
   }
@@ -180,7 +193,7 @@ export function ProductsPage() {
   // An empty catalog and an over-filtered one are different situations: the
   // first is a first-run state that should teach, the second must keep the
   // table frame so the active filters above stay the obvious explanation.
-  const hasActiveFilters = search !== '' || categoryUuid !== '';
+  const hasActiveFilters = search !== '' || categoryUuid !== '' || lowStockOnly;
   const showFirstRunEmptyState = !isLoading && products.length === 0 && !hasActiveFilters;
 
   return (
@@ -200,9 +213,18 @@ export function ProductsPage() {
         categoryOptions={categoryOptions}
         packagingTypeOptions={packagingTypeOptions}
         saleAdvisoryOptions={saleAdvisoryOptions}
+        brandOptions={brandOptions}
         onSubmit={handleSubmit}
         isLoading={isCreating || isUpdating}
       />
+
+      {pricingProduct && (
+        <BranchPricesPanel
+          key={pricingProduct.uuid}
+          product={pricingProduct}
+          onClose={() => setPricingProduct(null)}
+        />
+      )}
 
       <ConfirmDialog
         open={deactivatingProduct !== null}
@@ -229,6 +251,13 @@ export function ProductsPage() {
           value={categoryUuid}
           onChange={(event) => setCategoryFilter(event.target.value)}
         />
+        <Button
+          variant={lowStockOnly ? 'primary' : 'secondary'}
+          aria-pressed={lowStockOnly}
+          onClick={() => setLowStockOnly(!lowStockOnly)}
+        >
+          Stock bajo
+        </Button>
       </div>
 
       {isLoading ? (
@@ -248,7 +277,9 @@ export function ProductsPage() {
               render: (product) => (
                 <div className="flex flex-col">
                   <span className="font-medium">{product.name}</span>
-                  <span className="text-xs text-text-3">{product.code}</span>
+                  <span className="text-xs text-text-3">
+                    {product.brandName ? `${product.code} · ${product.brandName}` : product.code}
+                  </span>
                   {product.saleAdvisoryName && (
                     <span className="text-xs text-warning-strong">{product.saleAdvisoryName}</span>
                   )}
@@ -267,26 +298,38 @@ export function ProductsPage() {
               header: 'Precio',
               align: 'right',
               headerClassName: TIGHT_COLUMN,
-              render: (product) => formatPEN(product.unitPrice),
+              // The price this branch charges; the general one only when it differs.
+              render: (product) =>
+                product.branchUnitPrice === null ? (
+                  formatPEN(product.unitPrice)
+                ) : (
+                  <div className="flex flex-col">
+                    <span>{formatPEN(product.branchUnitPrice)}</span>
+                    <span className="text-xs text-text-3">General {formatPEN(product.unitPrice)}</span>
+                  </div>
+                ),
             },
             {
               key: 'stock',
               header: 'Stock',
               align: 'right',
               headerClassName: TIGHT_COLUMN,
-              cellClassName: (product) => stockClassName(product.stock),
+              cellClassName: stockClassName,
               // Quantity carries the signal; the unit is context, so it recedes
               // instead of competing on every row.
               // The separator is a real space, not a margin: an accessible name
               // built from adjacent text nodes would otherwise read "42unidades".
-              render: (product) => (
-                <>
-                  {product.stock}{' '}
-                  <span className="text-xs font-normal text-text-3">
-                    {quantityUnitLabel(product.stock, product.baseUnit)}
-                  </span>
-                </>
-              ),
+              render: (product) =>
+                product.isHandled ? (
+                  <>
+                    {product.stock}{' '}
+                    <span className="text-xs font-normal text-text-3">
+                      {quantityUnitLabel(product.stock, product.baseUnit)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs text-text-3">No se maneja en esta sede</span>
+                ),
             },
             {
               key: 'status',
@@ -325,6 +368,12 @@ export function ProductsPage() {
                       onClick={() => startEdit(product)}
                     />
                     <IconButton
+                      icon={<MapPinIcon size={16} />}
+                      label={`Precios por sede de ${product.name}`}
+                      variant="outline"
+                      onClick={() => setPricingProduct(product)}
+                    />
+                    <IconButton
                       icon={<CopyIcon />}
                       label={`Duplicar ${product.name}`}
                       variant="outline"
@@ -345,7 +394,11 @@ export function ProductsPage() {
           rows={products}
           getRowKey={(product) => product.uuid}
           rowClassName={(product) => (product.status === PRODUCT_STATUS.Active ? '' : 'text-text-2')}
-          emptyMessage="Ningún producto coincide con la búsqueda o la categoría."
+          emptyMessage={
+            lowStockOnly
+              ? 'Ningún producto con stock bajo.'
+              : 'Ningún producto coincide con la búsqueda o la categoría.'
+          }
         />
       )}
     </PageLayout>
