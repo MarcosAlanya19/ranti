@@ -1,7 +1,12 @@
 import type { UseFormReturn } from 'react-hook-form';
 import type { PackagingDraftRow, ProductFormValues } from '@/features/products/domain';
 import { usePackagingDraftEditor } from '@/features/products/hooks';
-import type { CategoryOption, PackagingTypeOption, PackagingUpsertRow } from '@/features/products/repository';
+import type {
+  CategoryOption,
+  PackagingTypeOption,
+  PackagingUpsertRow,
+  SaleAdvisoryOption,
+} from '@/features/products/repository';
 import { Drawer } from '@/shared/components/Drawer';
 import { Form, SelectField, TextField } from '@/shared/components/form';
 import { Button, Text } from '@/shared/components/ui';
@@ -43,6 +48,7 @@ interface ProductFormProps {
   form: UseFormReturn<ProductFormValues>;
   categoryOptions: CategoryOption[];
   packagingTypeOptions: PackagingTypeOption[];
+  saleAdvisoryOptions: SaleAdvisoryOption[];
   // Seeded ONCE by the caller (ProductPanel): [] when creating, the product's
   // existing rows (mapped through toDraftRow) when editing. This component is
   // remounted (via `key`) every time the panel targets a different product,
@@ -74,6 +80,7 @@ export function ProductForm({
   form,
   categoryOptions,
   packagingTypeOptions,
+  saleAdvisoryOptions,
   initialPackagingRows,
   onSubmit,
   isLoading,
@@ -83,6 +90,10 @@ export function ProductForm({
   const categorySelectOptions = [
     { value: '', label: 'Sin categoría' },
     ...categoryOptions.map((category) => ({ value: category.uuid, label: category.name })),
+  ];
+  const advisorySelectOptions = [
+    { value: '', label: 'Sin advertencia' },
+    ...saleAdvisoryOptions.map((advisory) => ({ value: advisory.code, label: advisory.label })),
   ];
   // The price is meaningless without its denominator: S/ 8.50 per unit and
   // per kg are different products. The label follows the selected unit.
@@ -236,6 +247,15 @@ export function ProductForm({
           type="number"
           rules={{ valueAsNumber: true }}
         />
+        {/* A closed list, never free text. Absent when the catalog has no rows. */}
+        {saleAdvisoryOptions.length > 0 && (
+          <SelectField
+            name="saleAdvisory"
+            label="Advertencia al vender"
+            options={advisorySelectOptions}
+            helperText="Se muestra en el punto de venta. No impide vender."
+          />
+        )}
         <div className="sm:col-span-2">
           <TextField name="description" label="Descripción" />
         </div>

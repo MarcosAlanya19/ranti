@@ -2,7 +2,8 @@ import { getPowerSync } from '@/lib/powersync';
 import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
 import { roundRate } from '@/shared/money';
-import type { BatchStock, SaleMovementInput, SalePayment } from './domain';
+import { ADVISORY_SEVERITY } from './domain';
+import type { BatchStock, SaleAdvisory, SaleMovementInput, SalePayment } from './domain';
 
 // Only module in this feature allowed to import lib/ (see docs/DESIGN_NOTES.md).
 
@@ -15,6 +16,9 @@ interface PosProductRow {
   name: string;
   unit_price: number;
   stock: number;
+  advisory_name: string | null;
+  advisory_message: string | null;
+  advisory_severity: string | null;
 }
 
 export interface PosProduct {
@@ -22,6 +26,7 @@ export interface PosProduct {
   name: string;
   unitPrice: number;
   stock: number;
+  advisory: SaleAdvisory | null;
 }
 
 export interface PosProductFilters {
@@ -51,8 +56,11 @@ export function posProductListQuery({ branchUuid, search, categoryUuid }: PosPro
                    SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
                    JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
                    WHERE bt.product_uuid = p.id AND m.branch_uuid = ?
-                 ), 0) AS stock
+                 ), 0) AS stock,
+                 a.display_name AS advisory_name, a.message AS advisory_message,
+                 a.severity AS advisory_severity
           FROM ${TABLES.PRODUCTS} p
+          LEFT JOIN ${TABLES.SALE_ADVISORIES} a ON a.id = p.sale_advisory
           WHERE ${conditions.join(' AND ')}
           ORDER BY p.name ASC
           LIMIT ${POS_PRODUCT_LIST_LIMIT}`,
@@ -66,6 +74,15 @@ export function mapPosProductRow(row: PosProductRow): PosProduct {
     name: row.name,
     unitPrice: row.unit_price,
     stock: row.stock,
+    advisory:
+      row.advisory_name === null
+        ? null
+        : {
+            name: row.advisory_name,
+            message: row.advisory_message ?? '',
+            severity:
+              row.advisory_severity === ADVISORY_SEVERITY.Info ? ADVISORY_SEVERITY.Info : ADVISORY_SEVERITY.Warning,
+          },
   };
 }
 

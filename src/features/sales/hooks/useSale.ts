@@ -17,7 +17,7 @@ import {
   splitCartLineTotal,
   updateQuantity,
 } from '../domain';
-import type { CartLine, PaymentError, PaymentSplit, SaleMovementInput } from '../domain';
+import type { CartLine, PaymentError, PaymentSplit, SaleAdvisory, SaleMovementInput } from '../domain';
 import * as repository from '../repository';
 import type { CreateSaleItemInput } from '../repository';
 import { usePaymentMethods } from './usePaymentMethods';
@@ -26,6 +26,7 @@ export interface NewCartLine {
   productUuid: string;
   productName: string;
   unitPrice: number;
+  advisory?: SaleAdvisory | null;
 }
 
 export interface SaleTicketData {

@@ -2,7 +2,12 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { ProductFormValues } from '@/features/products/domain';
 import type { ProductWithStock } from '@/features/products/hooks';
 import { toDraftRow, useProductPackagings } from '@/features/products/hooks';
-import type { CategoryOption, PackagingTypeOption, PackagingUpsertRow } from '@/features/products/repository';
+import type {
+  CategoryOption,
+  PackagingTypeOption,
+  PackagingUpsertRow,
+  SaleAdvisoryOption,
+} from '@/features/products/repository';
 import { Drawer } from '@/shared/components/Drawer';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { ProductForm } from './ProductForm';
@@ -14,6 +19,7 @@ interface ProductPanelProps {
   form: UseFormReturn<ProductFormValues>;
   categoryOptions: CategoryOption[];
   packagingTypeOptions: PackagingTypeOption[];
+  saleAdvisoryOptions: SaleAdvisoryOption[];
   onSubmit: (
     values: ProductFormValues,
     packagings: PackagingUpsertRow[],
@@ -35,6 +41,7 @@ export function ProductPanel({
   form,
   categoryOptions,
   packagingTypeOptions,
+  saleAdvisoryOptions,
   onSubmit,
   isLoading,
 }: ProductPanelProps) {
@@ -69,6 +76,7 @@ export function ProductPanel({
       form={form}
       categoryOptions={categoryOptions}
       packagingTypeOptions={packagingTypeOptions}
+      saleAdvisoryOptions={saleAdvisoryOptions}
       initialPackagingRows={isEditing ? existingRows.map(toDraftRow) : []}
       onSubmit={onSubmit}
       isLoading={isLoading}

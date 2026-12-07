@@ -27,5 +27,7 @@ export const productSchema = z.object({
     BASE_UNITS.Liter,
   ]),
   productType: z.enum([PRODUCT_TYPES.Good, PRODUCT_TYPES.Service]),
+  // Code from the sale_advisories catalog; '' means none.
+  saleAdvisory: z.string(),
 });
 export type ProductFormValues = z.infer<typeof productSchema>;

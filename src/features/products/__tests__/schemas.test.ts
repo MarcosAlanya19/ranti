@@ -12,6 +12,7 @@ function values(overrides: Record<string, unknown> = {}) {
     status: PRODUCT_STATUS.Active,
     baseUnit: BASE_UNITS.Unidad,
     productType: 'good',
+    saleAdvisory: '',
     ...overrides,
   };
 }

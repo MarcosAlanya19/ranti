@@ -30,6 +30,7 @@ const VALUES: ProductFormValues = {
   status: PRODUCT_STATUS.Active,
   baseUnit: BASE_UNITS.Unidad,
   productType: PRODUCT_TYPES.Good,
+  saleAdvisory: '',
 };
 
 const PACKAGINGS: PackagingUpsertRow[] = [
@@ -84,6 +85,7 @@ describe('createProduct', () => {
       PRODUCT_STATUS.Active,
       BASE_UNITS.Unidad,
       PRODUCT_TYPES.Good,
+      null,
     ]);
 
     const [packagingSql1, packagingParams1] = executeMock.mock.calls[1] as [string, unknown[]];
@@ -117,6 +119,18 @@ describe('createProduct', () => {
       5,
       1,
     ]);
+  });
+
+  it('stores the chosen sale advisory, and clears it when none is chosen', async () => {
+    await createProduct({ ...VALUES, saleAdvisory: 'receta_medica' });
+    const [insertSql, insertParams] = executeMock.mock.calls[0] as [string, unknown[]];
+    expect(insertSql).toContain('sale_advisory');
+    expect(insertParams.at(-1)).toBe('receta_medica');
+
+    await updateProduct('p1', VALUES);
+    const [updateSql, updateParams] = executeMock.mock.calls[1] as [string, unknown[]];
+    expect(updateSql).toContain('sale_advisory = ?');
+    expect(updateParams.slice(-2)).toEqual([null, 'p1']);
   });
 
   it('still creates the product inside a single writeTransaction when there are no presentations', async () => {
@@ -179,6 +193,7 @@ describe('updateProduct', () => {
       PRODUCT_STATUS.Active,
       BASE_UNITS.Unidad,
       PRODUCT_TYPES.Good,
+      null,
       'p1',
     ]);
 

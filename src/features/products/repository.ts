@@ -18,6 +18,8 @@ interface ProductRow {
   base_unit: string;
   product_type: string | null;
   min_stock: number | null;
+  sale_advisory: string | null;
+  sale_advisory_name: string | null;
 }
 
 export interface Product {
@@ -32,6 +34,8 @@ export interface Product {
   baseUnit: BaseUnit;
   productType: ProductType;
   minStock: number | null;
+  saleAdvisory: string | null;
+  saleAdvisoryName: string | null;
 }
 
 const PRODUCTS_SELECT = `
@@ -39,9 +43,11 @@ const PRODUCTS_SELECT = `
          p.unit_price AS unit_price,
          p.category_uuid AS category_uuid, p.status AS status, p.base_unit AS base_unit,
          p.product_type AS product_type, p.min_stock AS min_stock,
+         p.sale_advisory AS sale_advisory, a.display_name AS sale_advisory_name,
          c.name AS category_name
   FROM ${TABLES.PRODUCTS} p
   LEFT JOIN ${TABLES.CATEGORIES} c ON c.id = p.category_uuid
+  LEFT JOIN ${TABLES.SALE_ADVISORIES} a ON a.id = p.sale_advisory
 `;
 
 export interface ProductsPageFilters {
@@ -108,6 +114,8 @@ export function mapProductRow(row: ProductRow): Product {
     baseUnit: toBaseUnit(row.base_unit),
     productType: toProductType(row.product_type),
     minStock: row.min_stock,
+    saleAdvisory: row.sale_advisory,
+    saleAdvisoryName: row.sale_advisory_name,
   };
 }
 
@@ -141,6 +149,27 @@ export function categoryOptionsQuery(): { sql: string; parameters: [] } {
 
 export function mapCategoryOptionRow(row: CategoryOptionRow): CategoryOption {
   return { uuid: row.id, name: row.name };
+}
+
+interface SaleAdvisoryOptionRow {
+  code: string;
+  display_name: string;
+}
+
+export interface SaleAdvisoryOption {
+  code: string;
+  label: string;
+}
+
+export function saleAdvisoryOptionsQuery(): { sql: string; parameters: [] } {
+  return {
+    sql: `SELECT code, display_name FROM ${TABLES.SALE_ADVISORIES} ORDER BY sort_order ASC, display_name ASC`,
+    parameters: [],
+  };
+}
+
+export function mapSaleAdvisoryOptionRow(row: SaleAdvisoryOptionRow): SaleAdvisoryOption {
+  return { code: row.code, label: row.display_name };
 }
 
 interface ProductStockRow {
@@ -193,8 +222,8 @@ export async function createProduct(
     await tx.execute(
       `INSERT INTO ${TABLES.PRODUCTS}
          (id, code, name, description, unit_price, category_uuid,
-          status, base_unit, product_type)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          status, base_unit, product_type, sale_advisory)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         productUuid,
         values.code,
@@ -205,6 +234,7 @@ export async function createProduct(
         values.status,
         values.baseUnit,
         values.productType,
+        emptyToNull(values.saleAdvisory),
       ],
     );
 
@@ -248,7 +278,7 @@ export async function updateProduct(
     await tx.execute(
       `UPDATE ${TABLES.PRODUCTS}
        SET code = ?, name = ?, description = ?, unit_price = ?,
-           category_uuid = ?, status = ?, base_unit = ?, product_type = ?
+           category_uuid = ?, status = ?, base_unit = ?, product_type = ?, sale_advisory = ?
        WHERE id = ?`,
       [
         values.code,
@@ -259,6 +289,7 @@ export async function updateProduct(
         values.status,
         values.baseUnit,
         values.productType,
+        emptyToNull(values.saleAdvisory),
         uuid,
       ],
     );

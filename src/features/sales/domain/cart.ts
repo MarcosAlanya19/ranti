@@ -1,11 +1,27 @@
 import { deriveUnitRate, multiplyMoney, roundMoney, sumMoney } from '@/shared/money';
 import { InsufficientStockError } from './fefo';
 
+export const ADVISORY_SEVERITY = {
+  Info: 'info',
+  Warning: 'warning',
+} as const;
+
+export type AdvisorySeverity = (typeof ADVISORY_SEVERITY)[keyof typeof ADVISORY_SEVERITY];
+
+// Informs and never blocks: nothing in the sale reads it except the screen.
+export interface SaleAdvisory {
+  name: string;
+  message: string;
+  severity: AdvisorySeverity;
+}
+
 export interface CartLine {
   productUuid: string;
   productName: string;
   unitPrice: number;
   quantity: number;
+  // Carried by the line because the product may leave the filtered list meanwhile.
+  advisory?: SaleAdvisory | null;
 }
 
 // Merges into the existing line for the same product; throws InsufficientStockError

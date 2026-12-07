@@ -221,6 +221,34 @@ describe('NewSaleModal', () => {
     expect(confirmSale).toHaveBeenCalledTimes(1);
   });
 
+  it('warns about a product without blocking its sale', async () => {
+    const advisory = { name: 'Requiere receta médica', message: 'Pide la receta.', severity: 'warning' };
+    mockUseCategories.mockReturnValue({ categories: [] });
+    mockUsePosProducts.mockReturnValue({
+      products: [{ uuid: 'p1', name: 'Amoxicilina', unitPrice: 2, stock: 8, advisory }],
+      isLoading: false,
+    });
+    const addProduct = vi.fn();
+    const confirmSale = vi.fn();
+    const user = userEvent.setup();
+
+    renderModal({
+      cart: [{ productUuid: 'p1', productName: 'Amoxicilina', unitPrice: 2, quantity: 1, advisory }],
+      total: 2,
+      addProduct,
+      confirmSale,
+    });
+
+    expect(screen.getByText('Requiere receta médica')).toBeInTheDocument();
+    expect(screen.getByText('Pide la receta.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Agregar Amoxicilina al carrito' }));
+    expect(addProduct).toHaveBeenCalledWith(expect.objectContaining({ advisory }), 1);
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar venta' }));
+    expect(confirmSale).toHaveBeenCalledTimes(1);
+  });
+
   it('blocks "Confirmar venta" while the divided payment does not add up', () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({ products: [], isLoading: false });

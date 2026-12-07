@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { CartIcon, MinusIcon, PlusIcon, TrashIcon } from '@/app/icons';
+import { CartIcon, MinusIcon, PlusIcon, TrashIcon, WarningTriangleIcon } from '@/app/icons';
 import { useCategories } from '@/features/categories/hooks';
+import { ADVISORY_SEVERITY } from '@/features/sales/domain';
+import type { AdvisorySeverity } from '@/features/sales/domain';
 import { SALE_STATUS, usePosProducts, type useSale } from '@/features/sales/hooks';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { Modal } from '@/shared/components/Modal';
@@ -23,6 +25,11 @@ interface NewSaleModalProps {
 }
 
 const ALL_CATEGORIES_VALUE = '';
+
+const ADVISORY_CLASSES: Record<AdvisorySeverity, string> = {
+  [ADVISORY_SEVERITY.Info]: 'bg-surface-2 text-text-2',
+  [ADVISORY_SEVERITY.Warning]: 'bg-warning/10 text-warning-strong',
+};
 
 // Stock badge for a product-list row: neutral, warning (low), or danger (none).
 function stockPresentation(stock: number) {
@@ -128,6 +135,14 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                               <Text as="span" variant="body" className="truncate">
                                 {product.name}
                               </Text>
+                              {product.advisory && (
+                                <span
+                                  className={`mt-1 flex w-fit items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${ADVISORY_CLASSES[product.advisory.severity]}`}
+                                >
+                                  <WarningTriangleIcon size={12} />
+                                  {product.advisory.name}
+                                </span>
+                              )}
                             </div>
                             <IconButton
                               Icon={PlusIcon}
@@ -139,6 +154,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                                     productUuid: product.uuid,
                                     productName: product.name,
                                     unitPrice: product.unitPrice,
+                                    advisory: product.advisory,
                                   },
                                   1,
                                 )
@@ -188,47 +204,66 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                       return (
                         <li
                           key={line.productUuid}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-border p-2"
+                          className="flex flex-col gap-2 rounded-lg border border-border p-2"
                         >
-                          <div className="flex min-w-0 flex-col">
-                            <Text as="span" variant="body" className="truncate">
-                              {line.productName}
-                            </Text>
-                            <Text
-                              as="span"
-                              variant="label"
-                              className="font-normal tabular-nums text-text-3"
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-col">
+                              <Text as="span" variant="body" className="truncate">
+                                {line.productName}
+                              </Text>
+                              <Text
+                                as="span"
+                                variant="label"
+                                className="font-normal tabular-nums text-text-3"
+                              >
+                                {formatPEN(multiplyMoney(line.unitPrice, line.quantity))}
+                              </Text>
+                            </div>
+                            <div className="flex flex-none items-center gap-2">
+                              <IconButton
+                                Icon={MinusIcon}
+                                label={`Quitar una unidad de ${line.productName}`}
+                                disabled={line.quantity <= 1}
+                                onClick={() =>
+                                  void sale.setQuantity(line.productUuid, line.quantity - 1)
+                                }
+                              />
+                              <Text
+                                as="span"
+                                variant="body"
+                                className="w-6 text-center tabular-nums"
+                              >
+                                {line.quantity}
+                              </Text>
+                              <IconButton
+                                Icon={PlusIcon}
+                                label={`Agregar una unidad de ${line.productName}`}
+                                disabled={!canIncrement}
+                                onClick={() =>
+                                  void sale.setQuantity(line.productUuid, line.quantity + 1)
+                                }
+                              />
+                              <IconButton
+                                Icon={TrashIcon}
+                                variant="danger"
+                                label={`Quitar ${line.productName} del carrito`}
+                                onClick={() => sale.removeItem(line.productUuid)}
+                              />
+                            </div>
+                          </div>
+                          {line.advisory && (
+                            <p
+                              className={`flex items-start gap-1.5 rounded px-2 py-1.5 text-xs ${ADVISORY_CLASSES[line.advisory.severity]}`}
                             >
-                              {formatPEN(multiplyMoney(line.unitPrice, line.quantity))}
-                            </Text>
-                          </div>
-                          <div className="flex flex-none items-center gap-2">
-                            <IconButton
-                              Icon={MinusIcon}
-                              label={`Quitar una unidad de ${line.productName}`}
-                              disabled={line.quantity <= 1}
-                              onClick={() =>
-                                void sale.setQuantity(line.productUuid, line.quantity - 1)
-                              }
-                            />
-                            <Text as="span" variant="body" className="w-6 text-center tabular-nums">
-                              {line.quantity}
-                            </Text>
-                            <IconButton
-                              Icon={PlusIcon}
-                              label={`Agregar una unidad de ${line.productName}`}
-                              disabled={!canIncrement}
-                              onClick={() =>
-                                void sale.setQuantity(line.productUuid, line.quantity + 1)
-                              }
-                            />
-                            <IconButton
-                              Icon={TrashIcon}
-                              variant="danger"
-                              label={`Quitar ${line.productName} del carrito`}
-                              onClick={() => sale.removeItem(line.productUuid)}
-                            />
-                          </div>
+                              <span className="mt-0.5 flex-none">
+                                <WarningTriangleIcon size={12} />
+                              </span>
+                              <span>
+                                <strong className="font-semibold">{line.advisory.name}.</strong>{' '}
+                                {line.advisory.message}
+                              </span>
+                            </p>
+                          )}
                         </li>
                       );
                     })}

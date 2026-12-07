@@ -23,6 +23,8 @@ const products = new Table({
   base_unit: column.text,
   product_type: column.text,
   min_stock: column.integer,
+  // Code in sale_advisories, or NULL (020_sale_advisories.sql).
+  sale_advisory: column.text,
   deleted_at: column.text,
 });
 
@@ -114,6 +116,15 @@ const salePayments = new Table(
 const paymentMethods = new Table({
   code: column.text,
   display_name: column.text,
+  sort_order: column.integer,
+});
+
+// Shared catalog, read-only from the client: notices the point of sale shows.
+const saleAdvisories = new Table({
+  code: column.text,
+  display_name: column.text,
+  message: column.text,
+  severity: column.text,
   sort_order: column.integer,
 });
 
@@ -210,6 +221,7 @@ export const AppSchema = new Schema({
   [TABLES.SALE_ITEMS]: saleItems,
   [TABLES.SALE_PAYMENTS]: salePayments,
   [TABLES.PAYMENT_METHODS]: paymentMethods,
+  [TABLES.SALE_ADVISORIES]: saleAdvisories,
   [TABLES.EXPIRY_ALERTS]: expiryAlerts,
   [TABLES.CATEGORIES]: categories,
   [TABLES.INVENTORY_AUDITS]: inventoryAudits,

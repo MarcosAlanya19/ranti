@@ -21,6 +21,8 @@ bucket_definitions:
         FROM packaging_types
       - SELECT code AS id, code, display_name, sort_order
         FROM payment_methods
+      - SELECT code AS id, code, display_name, message, severity, sort_order
+        FROM sale_advisories
 
   # Tenant catalog. Parameterized by the caller's organization: before 014 this
   # bucket had no parameters, so every device downloaded every tenant's branches,
@@ -46,7 +48,7 @@ bucket_definitions:
         WHERE organization_uuid = bucket.organization_uuid AND deleted_at IS NULL
       - SELECT uuid AS id, organization_uuid, code, name, description, unit_price,
                category_uuid, brand_uuid, status, base_unit,
-               product_type, min_stock
+               product_type, min_stock, sale_advisory
         FROM products
         WHERE organization_uuid = bucket.organization_uuid AND deleted_at IS NULL
       - SELECT uuid AS id, organization_uuid, product_uuid, packaging_type, conversion_factor,

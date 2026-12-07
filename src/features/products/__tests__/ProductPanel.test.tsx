@@ -36,6 +36,8 @@ const PRODUCT: ProductWithStock = {
   baseUnit: 'unidad',
   productType: 'good',
   minStock: null,
+  saleAdvisory: null,
+  saleAdvisoryName: null,
   stock: 0,
 };
 
@@ -52,6 +54,7 @@ function Harness({ product }: { product: ProductWithStock | null }) {
       status: PRODUCT_STATUS.Active,
       baseUnit: BASE_UNITS.Unidad,
       productType: PRODUCT_TYPES.Good,
+      saleAdvisory: '',
     },
   });
   return (
@@ -62,6 +65,7 @@ function Harness({ product }: { product: ProductWithStock | null }) {
       form={form}
       categoryOptions={[]}
       packagingTypeOptions={[{ code: 'caja', label: 'Caja' }]}
+      saleAdvisoryOptions={[]}
       onSubmit={vi.fn()}
       isLoading={false}
     />

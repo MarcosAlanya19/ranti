@@ -4,7 +4,12 @@ import { useForm } from 'react-hook-form';
 import { BanIcon, BoxIcon, CheckIcon, CopyIcon, LayersIcon, PencilIcon } from '@/app/icons';
 import { PRODUCT_STATUS, productSchema } from '@/features/products/domain';
 import type { ProductFormValues } from '@/features/products/domain';
-import { useCategoryOptions, usePackagingTypeOptions, useProducts } from '@/features/products/hooks';
+import {
+  useCategoryOptions,
+  usePackagingTypeOptions,
+  useProducts,
+  useSaleAdvisoryOptions,
+} from '@/features/products/hooks';
 import type { ProductWithStock } from '@/features/products/hooks';
 import type { PackagingUpsertRow } from '@/features/products/repository';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
@@ -30,6 +35,7 @@ const EMPTY_VALUES: ProductFormValues = {
   status: PRODUCT_STATUS.Active,
   baseUnit: BASE_UNITS.Unidad,
   productType: PRODUCT_TYPES.Good,
+  saleAdvisory: '',
 };
 
 // Component-layer mapping (domain stays label/color-free, see DESIGN_NOTES.md).
@@ -80,6 +86,7 @@ export function ProductsPage() {
   } = useProducts();
   const categoryOptions = useCategoryOptions();
   const packagingTypeOptions = usePackagingTypeOptions();
+  const saleAdvisoryOptions = useSaleAdvisoryOptions();
   const [editingProduct, setEditingProduct] = useState<ProductWithStock | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deactivatingProduct, setDeactivatingProduct] = useState<ProductWithStock | null>(null);
@@ -107,6 +114,7 @@ export function ProductsPage() {
       status: product.status,
       baseUnit: product.baseUnit,
       productType: product.productType,
+      saleAdvisory: product.saleAdvisory ?? '',
     });
     setIsModalOpen(true);
   }
@@ -124,6 +132,7 @@ export function ProductsPage() {
       categoryUuid: product.categoryUuid ?? '',
       baseUnit: product.baseUnit,
       productType: product.productType,
+      saleAdvisory: product.saleAdvisory ?? '',
     });
     setIsModalOpen(true);
   }
@@ -190,6 +199,7 @@ export function ProductsPage() {
         form={form}
         categoryOptions={categoryOptions}
         packagingTypeOptions={packagingTypeOptions}
+        saleAdvisoryOptions={saleAdvisoryOptions}
         onSubmit={handleSubmit}
         isLoading={isCreating || isUpdating}
       />
@@ -239,6 +249,9 @@ export function ProductsPage() {
                 <div className="flex flex-col">
                   <span className="font-medium">{product.name}</span>
                   <span className="text-xs text-text-3">{product.code}</span>
+                  {product.saleAdvisoryName && (
+                    <span className="text-xs text-warning-strong">{product.saleAdvisoryName}</span>
+                  )}
                 </div>
               ),
             },

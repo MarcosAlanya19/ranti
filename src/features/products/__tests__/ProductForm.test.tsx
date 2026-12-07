@@ -51,6 +51,7 @@ function renderProductForm(
         status: PRODUCT_STATUS.Active,
         baseUnit: BASE_UNITS.Unidad,
         productType: PRODUCT_TYPES.Good,
+        saleAdvisory: '',
       },
     });
     return (
@@ -62,6 +63,7 @@ function renderProductForm(
         form={form}
         categoryOptions={[]}
         packagingTypeOptions={[]}
+        saleAdvisoryOptions={[]}
         initialPackagingRows={[]}
         onSubmit={vi.fn()}
         isLoading={false}
@@ -167,6 +169,7 @@ describe('ProductForm', () => {
           status: PRODUCT_STATUS.Active,
           baseUnit: BASE_UNITS.Unidad,
           productType: PRODUCT_TYPES.Service,
+          saleAdvisory: '',
         },
       );
 
@@ -202,6 +205,7 @@ describe('ProductForm', () => {
           status: PRODUCT_STATUS.Active,
           baseUnit: BASE_UNITS.Unidad,
           productType: PRODUCT_TYPES.Service,
+          saleAdvisory: '',
         },
       );
 
@@ -694,6 +698,27 @@ describe('ProductForm', () => {
       // source for the other, so each gets its own "Se cuenta en" control.
       expect(screen.getAllByRole('combobox', { name: 'Se cuenta en' })).toHaveLength(2);
       expect(screen.getAllByRole('button', { name: 'Quitar presentación' })).toHaveLength(2);
+    });
+  });
+
+  describe('sale advisory', () => {
+    const ADVISORIES = [{ code: 'receta_medica', label: 'Requiere receta médica' }];
+
+    it('offers the catalog as a closed list and submits the chosen code', async () => {
+      const onSubmit = vi.fn();
+      const user = userEvent.setup();
+      renderProductForm({ onSubmit, saleAdvisoryOptions: ADVISORIES });
+
+      await user.selectOptions(screen.getByLabelText('Advertencia al vender'), 'receta_medica');
+      await submit(user, 'Guardar cambios');
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ saleAdvisory: 'receta_medica' }), [], []);
+    });
+
+    it('does not ask when the catalog has no advisories', () => {
+      renderProductForm({ saleAdvisoryOptions: [] });
+
+      expect(screen.queryByLabelText('Advertencia al vender')).not.toBeInTheDocument();
     });
   });
 });

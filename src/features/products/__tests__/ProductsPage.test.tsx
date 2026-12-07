@@ -16,6 +16,7 @@ vi.mock('@/features/products/hooks', () => ({
   useProducts: () => mockUseProducts(),
   useCategoryOptions: () => mockUseCategoryOptions(),
   usePackagingTypeOptions: () => [],
+  useSaleAdvisoryOptions: () => [{ code: 'receta_medica', label: 'Requiere receta médica' }],
   useProductPackagings: () => ({ rows: [], isLoading: false }),
   toDraftRow: (row: { uuid: string; packagingType: string; conversionFactor: number }) => ({
     id: row.uuid,
@@ -56,6 +57,8 @@ const PRODUCT = {
   baseUnit: 'unidad',
   productType: 'good',
   minStock: null,
+  saleAdvisory: null,
+  saleAdvisoryName: null,
   stock: 42,
 };
 
@@ -241,5 +244,22 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('dialog', { name: 'Editar producto' })).toBeInTheDocument();
     expect(screen.getByDisplayValue('Paracetamol')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /Presentaciones de/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the advisory of a product and keeps it when editing', async () => {
+    mockUseCategoryOptions.mockReturnValue([]);
+    mockUseProducts.mockReturnValue(
+      baseHook({
+        products: [{ ...PRODUCT, saleAdvisory: 'receta_medica', saleAdvisoryName: 'Requiere receta médica' }],
+        totalCount: 1,
+      }),
+    );
+    const user = userEvent.setup();
+
+    render(<ProductsPage />);
+    expect(screen.getByText('Requiere receta médica')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Editar Paracetamol' }));
+    expect(screen.getByLabelText('Advertencia al vender')).toHaveValue('receta_medica');
   });
 });
