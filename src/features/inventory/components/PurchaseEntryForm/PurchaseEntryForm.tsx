@@ -2,12 +2,19 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { packagingCost, purchaseEntrySchema, toBaseEntry } from '@/features/inventory/domain';
+import {
+  findBatchByNumber,
+  packagingCost,
+  purchaseEntrySchema,
+  repeatedBatchMessage,
+  toBaseEntry,
+} from '@/features/inventory/domain';
 import type { PurchaseEntryFormValues } from '@/features/inventory/domain';
 import { usePurchaseEntry } from '@/features/inventory/hooks';
 import type { Product } from '@/features/inventory/repository';
 import { Form, SelectField, TextField } from '@/shared/components/form';
 import { Button, Text } from '@/shared/components/ui';
+import { isExpired, todayIsoDate } from '@/shared/datetime';
 import { formatQuantity, unitLabel } from '@/shared/units';
 import { ProductPicker } from '../ProductPicker';
 
@@ -36,11 +43,17 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
     defaultValues: DEFAULT_VALUES,
   });
   const { control, setValue, formState } = form;
-  const [batchMode, packagingUuid, batchUuid, quantity, unitCost] = useWatch({
+  const [batchMode, packagingUuid, batchUuid, batchNumber, quantity, unitCost] = useWatch({
     control,
-    name: ['batchMode', 'packagingUuid', 'batchUuid', 'quantity', 'unitCost'],
+    name: ['batchMode', 'packagingUuid', 'batchUuid', 'batchNumber', 'quantity', 'unitCost'],
   });
   const packaging = selectedProduct ? packagings.find((candidate) => candidate.uuid === packagingUuid) : undefined;
+
+  const today = todayIsoDate();
+  const productBatches = selectedProduct ? batches : [];
+  // More of an expired batch could not be sold, so it is not offered.
+  const restockable = productBatches.filter((batch) => !isExpired(batch.expiryDate, today));
+  const repeatedBatch = batchMode === 'new' ? findBatchByNumber(productBatches, batchNumber) : undefined;
 
   function selectProduct(product: Product) {
     setSelectedProduct(product);
@@ -64,6 +77,12 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
     if (!batch) return;
     const factor = packagings.find((candidate) => candidate.uuid === nextPackagingUuid)?.factor ?? 1;
     setValue('unitCost', packagingCost(batch.lastUnitCost, factor), { shouldValidate: true });
+  }
+
+  function restock(nextBatchUuid: string) {
+    setValue('batchMode', 'existing');
+    setValue('batchUuid', nextBatchUuid, { shouldValidate: true });
+    if (!unitCost) prefillUnitCost(nextBatchUuid, packagingUuid);
   }
 
   async function onSubmit(values: PurchaseEntryFormValues) {
@@ -104,7 +123,7 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
           name="batchUuid"
           label="Lote"
           placeholder="-- Selecciona un lote --"
-          options={(selectedProduct ? batches : []).map((batch) => ({
+          options={restockable.map((batch) => ({
             value: batch.batchUuid,
             label: `${batch.batchNumber} (stock: ${batch.stock})`,
           }))}
@@ -115,6 +134,18 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
       ) : (
         <>
           <TextField name="batchNumber" label="Número de lote" />
+          {repeatedBatch && (
+            <div className="space-y-2">
+              <Text variant="error" role="alert">
+                {repeatedBatchMessage(repeatedBatch, today)}
+              </Text>
+              {restockable.includes(repeatedBatch) && (
+                <Button type="button" size="sm" variant="secondary" onClick={() => restock(repeatedBatch.batchUuid)}>
+                  Agregar al lote {repeatedBatch.batchNumber}
+                </Button>
+              )}
+            </div>
+          )}
           <TextField name="expiryDate" label="Fecha de vencimiento" type="date" />
         </>
       )}
@@ -173,7 +204,7 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
         </Text>
       )}
 
-      <Button type="submit" disabled={!formState.isValid} isLoading={isLoading} fullWidth>
+      <Button type="submit" disabled={!formState.isValid || repeatedBatch !== undefined} isLoading={isLoading} fullWidth>
         Registrar entrada
       </Button>
     </Form>

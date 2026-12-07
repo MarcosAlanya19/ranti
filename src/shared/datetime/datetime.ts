@@ -73,6 +73,11 @@ export function startOfTodayIso(): string {
   return `${day}T05:00:00.000Z`;
 }
 
+// Today in Lima as a calendar day ('YYYY-MM-DD'), comparable with an expiry date.
+export function todayIsoDate(): string {
+  return startOfTodayIso().slice(0, 10);
+}
+
 export type PartOfDay = 'morning' | 'afternoon' | 'evening';
 
 // Label-free by design (mirrors features/alerts/domain/severity.ts): callers
@@ -92,6 +97,11 @@ export function compareIsoDates(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
+}
+
+// Both are calendar days. A product is still good on its expiry date.
+export function isExpired(expiryDate: string, today: string): boolean {
+  return compareIsoDates(expiryDate, today) < 0;
 }
 
 // PowerSync tables hold timestamp columns in TWO valid text formats for the

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { CartIcon, MinusIcon, PlusIcon, TrashIcon, WarningTriangleIcon } from '@/app/icons';
 import { useCategories } from '@/features/categories/hooks';
-import { ADVISORY_SEVERITY, baseQuantityInCart, cartLineKey } from '@/features/sales/domain';
+import { ADVISORY_SEVERITY, baseQuantityInCart, cartLineKey, previewPicks } from '@/features/sales/domain';
 import type { AdvisorySeverity } from '@/features/sales/domain';
 import { SALE_STATUS, usePosProducts, type useSale } from '@/features/sales/hooks';
+import type { PosProduct } from '@/features/sales/repository';
 import { EmptyState } from '@/shared/components/EmptyState';
 import { Modal } from '@/shared/components/Modal';
 import { SearchField } from '@/shared/components/SearchField';
@@ -13,6 +14,7 @@ import { isLowStock } from '@/shared/constants';
 import { formatPEN, multiplyMoney } from '@/shared/money';
 import { PaymentPicker } from '../PaymentPicker';
 import { SaleTicket } from '../SaleTicket';
+import { LinePicks, NextBatchHint } from './BatchHints';
 import { ElapsedTimer } from './ElapsedTimer';
 
 type Sale = ReturnType<typeof useSale>;
@@ -35,8 +37,12 @@ const ADVISORY_CLASSES: Record<AdvisorySeverity, string> = {
 // what the card sells — whole boxes on a box card — while "low" is judged on the
 // product's own units, so one full box of 100 is not a warning. The `!` is needed:
 // Text's own color is emitted after text-danger and would win.
-function stockPresentation(stock: number, factor: number, minStock: number | null) {
-  if (stock <= 0) return { label: 'Sin stock', className: 'font-medium text-danger!' };
+function stockPresentation({ stock, expiredStock, minStock }: PosProduct, factor: number) {
+  if (stock <= 0) {
+    // There are units on the shelf, so "Sin stock" would read as a mistake.
+    const label = expiredStock > 0 ? 'Solo queda vencido' : 'Sin stock';
+    return { label, className: 'font-medium text-danger!' };
+  }
   const sellable = Math.floor(stock / factor);
   if (sellable === 0) return { label: 'No alcanza', className: 'font-medium text-danger!' };
   if (isLowStock(stock, minStock)) {
@@ -49,7 +55,11 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
   const [search, setSearch] = useState('');
   const [categoryUuid, setCategoryUuid] = useState(ALL_CATEGORIES_VALUE);
   const { categories } = useCategories();
-  const { products, isLoading: productsLoading } = usePosProducts({
+  const {
+    products,
+    batchesByProduct,
+    isLoading: productsLoading,
+  } = usePosProducts({
     branchUuid,
     search,
     categoryUuid,
@@ -62,6 +72,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
 
   const showTicket = sale.status === SALE_STATUS.Done && sale.ticket !== null;
   const stockByProduct = new Map(products.map((product) => [product.uuid, product.stock]));
+  const picksByLine = previewPicks(sale.cart, batchesByProduct);
 
   return (
     <Modal open={open} onClose={onClose} title="Nueva venta" size="full">
@@ -137,7 +148,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                     {products.map((product) => {
                       const factor = product.packaging?.factor ?? 1;
                       const inCart = baseQuantityInCart(sale.cart, product.uuid);
-                      const stock = stockPresentation(product.stock, factor, product.minStock);
+                      const stock = stockPresentation(product, factor);
                       const canAdd = inCart + factor <= product.stock;
                       const addLabel = product.packaging
                         ? `Agregar ${product.name} (${product.packaging.label}) al carrito`
@@ -184,6 +195,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                                     unitPrice: product.unitPrice,
                                     packaging: product.packaging,
                                     advisory: product.advisory,
+                                    baseUnit: product.baseUnit,
                                   },
                                   1,
                                 )
@@ -202,6 +214,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                               {formatPEN(product.unitPrice)}
                             </Text>
                           </div>
+                          <NextBatchHint product={product} />
                         </li>
                       );
                     })}
@@ -289,6 +302,7 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                               />
                             </div>
                           </div>
+                          <LinePicks line={line} picks={picksByLine.get(key) ?? []} />
                           {line.advisory && (
                             <p
                               className={`flex items-start gap-1.5 rounded px-2 py-1.5 text-xs ${ADVISORY_CLASSES[line.advisory.severity]}`}

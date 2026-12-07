@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 import { useAuth } from '@/features/auth/hooks';
 import { MOVEMENT_TYPES } from '@/shared/constants';
-import { startOfTodayIso } from '@/shared/datetime';
+import { todayIsoDate } from '@/shared/datetime';
 import { useAsyncAction } from '@/shared/hooks';
 import { notify } from '@/shared/services/toast';
-import { buildBatch, buildMovement, toBaseEntry } from '../domain';
+import { buildBatch, buildMovement, findBatchByNumber, repeatedBatchMessage, toBaseEntry } from '../domain';
 import type { NewBatch, PurchaseEntryFormValues, PurchasePackaging } from '../domain';
 import * as repository from '../repository';
 import type { BatchWithStock } from '../repository';
@@ -42,6 +42,11 @@ export function usePurchaseEntry() {
       let batchUuid: string;
 
       if (values.batchMode === 'new') {
+        const today = todayIsoDate();
+        // Read again: the batch may have arrived from another device since the form opened.
+        const registered = await repository.getBatchesWithStock(values.productUuid, profile.branchUuid);
+        const repeated = findBatchByNumber(registered, values.batchNumber);
+        if (repeated) throw new Error(repeatedBatchMessage(repeated, today));
         batch = buildBatch(
           {
             productUuid: values.productUuid,
@@ -50,7 +55,7 @@ export function usePurchaseEntry() {
             expiryDate: values.expiryDate,
             unitCost: base.unitCost,
           },
-          startOfTodayIso().slice(0, 10),
+          today,
         );
         batchUuid = batch.uuid;
       } else {

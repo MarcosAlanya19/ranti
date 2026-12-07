@@ -8,7 +8,10 @@ const submit = vi.fn();
 
 vi.mock('@/features/inventory/hooks', () => ({
   usePurchaseEntry: () => ({
-    batches: [{ batchUuid: 'b1', batchNumber: 'L-1', expiryDate: '2027-01-01', stock: 4, lastUnitCost: 2.5 }],
+    batches: [
+      { batchUuid: 'b0', batchNumber: 'L-0', expiryDate: '2020-01-01', stock: 1, lastUnitCost: 2 },
+      { batchUuid: 'b1', batchNumber: 'L-1', expiryDate: '2099-01-01', stock: 4, lastUnitCost: 2.5 },
+    ],
     packagings: [{ uuid: 'box', label: 'Caja × 100 unidades', factor: 100 }],
     loadProduct: vi.fn(),
     submit,
@@ -69,6 +72,34 @@ describe('PurchaseEntryForm', () => {
     await user.click(screen.getByRole('button', { name: 'pick' }));
     expect(screen.getByLabelText('Lote')).toHaveValue('');
     expect(screen.getByLabelText('¿Cómo lo compras?')).toHaveValue('');
+  });
+
+  it('stops a repeated batch number and offers to restock that batch', async () => {
+    const user = userEvent.setup();
+    render(<PurchaseEntryForm />);
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+    await user.type(screen.getByLabelText('Fecha de vencimiento'), '2099-05-01');
+    await user.type(screen.getByLabelText('Número de lote'), 'l-1 ');
+
+    expect(screen.getByRole('alert')).toHaveTextContent('El lote L-1 ya está registrado');
+    expect(screen.getByRole('button', { name: 'Registrar entrada' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Agregar al lote L-1' }));
+    expect(screen.getByLabelText('Lote')).toHaveValue('b1');
+    expect(screen.getByLabelText('Costo unitario (S/)')).toHaveValue(2.5);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar entrada' })).toBeEnabled());
+  });
+
+  it('does not offer to restock an expired batch', async () => {
+    const user = userEvent.setup();
+    render(<PurchaseEntryForm />);
+    await user.click(screen.getByRole('button', { name: 'pick' }));
+    await user.type(screen.getByLabelText('Número de lote'), 'L-0');
+    expect(screen.getByRole('alert')).toHaveTextContent('venció el');
+    expect(screen.queryByRole('button', { name: /Agregar al lote/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Lote existente' }));
+    expect(screen.queryByRole('option', { name: /L-0/ })).not.toBeInTheDocument();
   });
 
   it('buys by box: asks the cost of a box and shows what enters the stock', async () => {

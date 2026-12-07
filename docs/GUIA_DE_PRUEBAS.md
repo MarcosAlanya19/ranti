@@ -40,7 +40,7 @@ Cambia a **Sede Prueba** desde el menú de usuario.
 | 13 | **Entradas > Nueva entrada:** lote `A1`, vence en 20 días, 1 caja a S/ 25 | Anuncia 100 unidades a S/ 0.25 antes de guardar |
 | 14 | Otra entrada: lote `B1`, vence en 1 año, 1 caja a S/ 30 | El historial muestra las dos |
 | 15 | **Productos** | 200 unidades en esta sede |
-| 16 | Intenta una entrada con fecha de vencimiento pasada | No la deja |
+| 16 | Intenta una entrada con fecha de vencimiento pasada, y otra repitiendo el lote `A1` | No deja ninguna. Con `A1` ofrece agregarla a ese lote |
 
 ## D. Ventas
 
@@ -49,8 +49,8 @@ Con el **vendedor**, en el otro navegador.
 | # | Haz esto | Debe pasar |
 |---|---|---|
 | 17 | **Nueva venta** y espera 15 segundos sin tocar nada | El cronómetro no aparece |
-| 18 | Escribe `Prueba` en el buscador | Empieza el cronómetro. Hay tres tarjetas: unidad S/ 0.60, blíster S/ 6.00 y caja S/ 40.00 |
-| 19 | Agrega primero 1 caja y después 5 unidades | Total S/ 43.00, con el aviso de receta |
+| 18 | Escribe `Prueba` en el buscador | Empieza el cronómetro. Hay tres tarjetas: unidad S/ 0.60, blíster S/ 6.00 y caja S/ 40.00. Las tres dicen que se entregue primero el lote `A1` |
+| 19 | Agrega primero 1 caja y después 5 unidades | Total S/ 43.00, con el aviso de receta. El carrito indica sacar la caja del lote `A1` y las 5 unidades del `B1` |
 | 20 | Confirma en efectivo | El ticket muestra la caja, las unidades, el pago y el tiempo |
 | 21 | Abre la venta en el historial | La caja salió del lote `A1`, que vence antes, y las 5 unidades de `B1` |
 | 22 | Vende 1 blíster con Yape | Total S/ 6.00, pagado con Yape |

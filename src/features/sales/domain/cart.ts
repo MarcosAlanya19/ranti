@@ -1,4 +1,5 @@
 import { deriveUnitRate, multiplyMoney, roundMoney, sumMoney } from '@/shared/money';
+import type { BaseUnit } from '@/shared/units';
 import { InsufficientStockError } from './fefo';
 
 export const ADVISORY_SEVERITY = {
@@ -33,6 +34,7 @@ export interface CartLine {
   packaging?: SalePackaging | null;
   // Carried by the line because the product may leave the filtered list meanwhile.
   advisory?: SaleAdvisory | null;
+  baseUnit?: BaseUnit;
 }
 
 // Identifies what is being sold: "1 caja" and "3 pastillas" of one product are two

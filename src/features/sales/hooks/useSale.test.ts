@@ -5,7 +5,7 @@ import type { SalePayment } from '../domain';
 import type { CreateSaleInput, CreateSaleItemInput } from '../repository';
 import { useSale } from './useSale';
 
-const getAvailableBatches = vi.fn();
+const getBatchesInStock = vi.fn();
 type CreateSale = (
   sale: CreateSaleInput,
   items: CreateSaleItemInput[],
@@ -15,7 +15,7 @@ type CreateSale = (
 const createSale = vi.fn<CreateSale>();
 
 vi.mock('../repository', () => ({
-  getAvailableBatches: (...args: unknown[]) => getAvailableBatches(...args) as unknown,
+  getBatchesInStock: (...args: unknown[]) => getBatchesInStock(...args) as unknown,
   createSale: (...args: Parameters<CreateSale>) => createSale(...args),
 }));
 vi.mock('./usePaymentMethods', () => {
@@ -37,9 +37,9 @@ vi.mock('@/shared/services/toast', () => ({
 describe('useSale', () => {
   beforeEach(() => {
     createSale.mockReset().mockResolvedValue(undefined);
-    getAvailableBatches.mockResolvedValue([
-      { batchUuid: 'late', productUuid: 'p1', batchNumber: 'L2', expiryDate: '2027-12-01', stock: 10, unitCost: 1.5 },
-      { batchUuid: 'soon', productUuid: 'p1', batchNumber: 'L1', expiryDate: '2027-01-01', stock: 2, unitCost: 1 },
+    getBatchesInStock.mockResolvedValue([
+      { batchUuid: 'late', productUuid: 'p1', batchNumber: 'L2', expiryDate: '2099-12-01', stock: 10, unitCost: 1.5 },
+      { batchUuid: 'soon', productUuid: 'p1', batchNumber: 'L1', expiryDate: '2099-01-01', stock: 2, unitCost: 1 },
     ]);
   });
 
@@ -55,6 +55,28 @@ describe('useSale', () => {
       ['soon', 2, 1],
       ['late', 3, 1.5],
     ]);
+  });
+
+  it('never sells an expired batch, not even when it is all there is', async () => {
+    const expired = { batchUuid: 'expired', productUuid: 'p1', batchNumber: 'L0', expiryDate: '2020-01-01', stock: 50, unitCost: 1 };
+    const good = { ...expired, batchUuid: 'good', batchNumber: 'L1', expiryDate: '2099-01-01', stock: 2 };
+    const product = { productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2 };
+    getBatchesInStock.mockResolvedValue([expired, good]);
+    const { result } = renderHook(() => useSale());
+    act(() => result.current.startSale());
+    await act(() => result.current.addProduct(product, 3));
+    expect(notifyError).toHaveBeenCalledWith('Stock insuficiente: se pidieron 3 y hay 2 disponibles.');
+    await act(() => result.current.addProduct(product, 2));
+    await act(() => result.current.confirmSale());
+    expect(createSale.mock.calls[0][1].map((item) => [item.batchUuid, item.quantity])).toEqual([['good', 2]]);
+
+    // It expires between filling the cart and confirming.
+    createSale.mockClear();
+    act(() => result.current.startNewSale());
+    await act(() => result.current.addProduct(product, 1));
+    getBatchesInStock.mockResolvedValue([expired]);
+    await act(() => result.current.confirmSale());
+    expect(createSale).not.toHaveBeenCalled();
   });
 
   async function cartOfTen() {

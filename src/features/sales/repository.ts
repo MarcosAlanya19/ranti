@@ -4,6 +4,7 @@ import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
 import { roundMoney, roundRate } from '@/shared/money';
 import { toBaseUnit } from '@/shared/units';
+import type { BaseUnit } from '@/shared/units';
 import { ADVISORY_SEVERITY, toSoldLine } from './domain';
 import type { BatchStock, SaleAdvisory, SaleMovementInput, SalePackaging, SalePayment } from './domain';
 
@@ -39,7 +40,6 @@ interface PosProductRow extends PackagingColumns {
   id: string;
   name: string;
   unit_price: number;
-  stock: number;
   min_stock: number | null;
   packaging_price: number | null;
   advisory_name: string | null;
@@ -53,8 +53,13 @@ export interface PosProduct {
   name: string;
   // Price of one of what is sold (a box, when packaging is set).
   unitPrice: number;
-  // Base units in the branch, shared by every presentation of the product.
+  baseUnit: BaseUnit;
+  // Sellable base units in the branch, shared by every presentation of the product.
   stock: number;
+  // Expired base units still to be written off: never part of `stock`.
+  expiredStock: number;
+  // The batch the next unit comes from, or null when nothing can be sold.
+  nextBatch: AvailableBatch | null;
   // Own low-stock limit in base units, or null for the shared default.
   minStock: number | null;
   packaging: SalePackaging | null;
@@ -101,11 +106,6 @@ export function posProductListQuery({ branchUuid, search, categoryUuid }: PosPro
                    WHERE st.product_uuid = p.id AND st.packaging_uuid IS NULL AND st.branch_uuid = ?
                      AND st.unit_price IS NOT NULL LIMIT 1
                  ), p.unit_price) AS unit_price,
-                 COALESCE((
-                   SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
-                   JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
-                   WHERE bt.product_uuid = p.id AND m.branch_uuid = ?
-                 ), 0) AS stock,
                  a.display_name AS advisory_name, a.message AS advisory_message,
                  a.severity AS advisory_severity,
                  pk.id AS packaging_uuid, pk.label AS packaging_label, pt.display_name AS packaging_type_name,
@@ -135,11 +135,20 @@ export function posProductListQuery({ branchUuid, search, categoryUuid }: PosPro
           ORDER BY p.name ASC, p.id ASC, pk.sort_order ASC
           LIMIT ${POS_PRODUCT_LIST_LIMIT}`,
     // One per `branch_uuid = ?` of the SELECT list; the WHERE has its own.
-    parameters: [branchUuid, branchUuid, branchUuid, branchUuid, ...parameters],
+    parameters: [branchUuid, branchUuid, branchUuid, ...parameters],
   };
 }
 
-export function mapPosProductRow(row: PosProductRow): PosProduct {
+function sumStock(batches: BatchStock[]): number {
+  return batches.reduce((sum, batch) => sum + batch.stock, 0);
+}
+
+// Stock comes from the same batches the sale takes it from, not from a sum of its own,
+// so a card can never offer what the sale would refuse. `sellable` is in FEFO order.
+export function mapPosProductRow(
+  row: PosProductRow,
+  { sellable, expired }: { sellable: AvailableBatch[]; expired: AvailableBatch[] },
+): PosProduct {
   const packaging = toSalePackaging(row);
   return {
     uuid: row.id,
@@ -148,7 +157,10 @@ export function mapPosProductRow(row: PosProductRow): PosProduct {
     unitPrice: packaging
       ? (row.packaging_price ?? roundMoney(row.unit_price * packaging.factor))
       : row.unit_price,
-    stock: row.stock,
+    baseUnit: toBaseUnit(row.base_unit),
+    stock: sumStock(sellable),
+    expiredStock: sumStock(expired),
+    nextBatch: sellable[0] ?? null,
     minStock: row.min_stock,
     packaging,
     advisory:
@@ -342,6 +354,7 @@ export function mapSalePaymentRow(row: SalePaymentRow): SalePaymentDetail {
 
 interface BatchStockRow {
   batch_uuid: string;
+  product_uuid: string;
   batch_number: string;
   expiry_date: string;
   stock: number;
@@ -354,36 +367,48 @@ export interface AvailableBatch extends BatchStock {
 
 // unit_cost is the quantity-weighted average of the batch's purchase entries — the
 // same expression as the batch_unit_costs view (018_gross_margin.sql).
-// Aggregates the kardex per batch, FEFO order, zero stock excluded — never an UPDATE.
-export async function getAvailableBatches(
-  productUuid: string,
-  branchUuid: string,
-): Promise<AvailableBatch[]> {
-  const rows = await getPowerSync().getAll<BatchStockRow>(
-    `SELECT b.id AS batch_uuid, b.batch_number AS batch_number, b.expiry_date AS expiry_date,
-            COALESCE(SUM(m.quantity), 0) AS stock,
-            COALESCE(
-              SUM(CASE WHEN m.movement_type = ? THEN m.quantity * COALESCE(m.unit_cost, b.unit_cost) END)
-                / SUM(CASE WHEN m.movement_type = ? THEN m.quantity END),
-              b.unit_cost
-            ) AS unit_cost
-     FROM ${TABLES.BATCHES} b
-     LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
-     WHERE b.product_uuid = ? AND b.branch_uuid = ?
-     GROUP BY b.id, b.batch_number, b.expiry_date, b.unit_cost
-     HAVING stock > 0
-     ORDER BY b.expiry_date ASC`,
-    [MOVEMENT_TYPES.PurchaseEntry, MOVEMENT_TYPES.PurchaseEntry, productUuid, branchUuid],
-  );
+// Aggregates the kardex per batch, zero stock excluded — never an UPDATE. FEFO order;
+// among batches that expire the same day, the one registered first goes first.
+// Expired batches are included: splitExpired (domain/allocation.ts) sets them apart.
+export function batchesInStockQuery(branchUuid: string, productUuid?: string): SqlQuery {
+  return {
+    sql: `SELECT b.id AS batch_uuid, b.product_uuid AS product_uuid, b.batch_number AS batch_number,
+                 b.expiry_date AS expiry_date, COALESCE(SUM(m.quantity), 0) AS stock,
+                 COALESCE(
+                   SUM(CASE WHEN m.movement_type = ? THEN m.quantity * COALESCE(m.unit_cost, b.unit_cost) END)
+                     / SUM(CASE WHEN m.movement_type = ? THEN m.quantity END),
+                   b.unit_cost
+                 ) AS unit_cost
+          FROM ${TABLES.BATCHES} b
+          LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
+          WHERE b.branch_uuid = ? ${productUuid ? 'AND b.product_uuid = ?' : ''}
+          GROUP BY b.id, b.product_uuid, b.batch_number, b.expiry_date, b.unit_cost
+          HAVING stock > 0
+          ORDER BY b.expiry_date ASC, MIN(${sqlNormalizedTimestamp('m.created_at')}) ASC, b.batch_number ASC`,
+    parameters: [
+      MOVEMENT_TYPES.PurchaseEntry,
+      MOVEMENT_TYPES.PurchaseEntry,
+      branchUuid,
+      ...(productUuid ? [productUuid] : []),
+    ],
+  };
+}
 
-  return rows.map((row) => ({
+export function mapBatchStockRow(row: BatchStockRow): AvailableBatch {
+  return {
     batchUuid: row.batch_uuid,
-    productUuid,
+    productUuid: row.product_uuid,
     batchNumber: row.batch_number,
     expiryDate: row.expiry_date,
     stock: row.stock,
     unitCost: roundRate(row.unit_cost),
-  }));
+  };
+}
+
+export async function getBatchesInStock(productUuid: string, branchUuid: string): Promise<AvailableBatch[]> {
+  const { sql, parameters } = batchesInStockQuery(branchUuid, productUuid);
+  const rows = await getPowerSync().getAll<BatchStockRow>(sql, parameters);
+  return rows.map(mapBatchStockRow);
 }
 
 interface TodaySalesTotalRow {

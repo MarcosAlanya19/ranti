@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewSaleModal } from './NewSaleModal';
 
 const SALE_STATUS = {
@@ -27,7 +27,7 @@ vi.mock('@/features/sales/hooks', () => ({
     Done: 'done',
     Error: 'error',
   },
-  usePosProducts: (params: unknown) => mockUsePosProducts(params),
+  usePosProducts: (params: unknown) => ({ batchesByProduct: new Map(), ...(mockUsePosProducts(params) as object) }),
 }));
 
 function baseSale(overrides: Record<string, unknown> = {}) {
@@ -321,6 +321,67 @@ describe('NewSaleModal', () => {
 
     await user.click(screen.getByRole('button', { name: 'Confirmar venta' }));
     expect(confirmSale).toHaveBeenCalledTimes(1);
+  });
+
+  describe('batches', () => {
+    const soon = { batchUuid: 'b1', productUuid: 'p1', batchNumber: 'A-01', expiryDate: '2026-12-20', stock: 2 };
+    const late = { batchUuid: 'b2', productUuid: 'p1', batchNumber: 'B-07', expiryDate: '2028-06-15', stock: 10 };
+    const alcohol = { uuid: 'p1', name: 'Alcohol', unitPrice: 5, baseUnit: 'unidad', expiredStock: 0 };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime('2026-12-07T15:00:00Z');
+      mockUseCategories.mockReturnValue({ categories: [] });
+    });
+
+    function withBatches(product: Record<string, unknown>) {
+      mockUsePosProducts.mockReturnValue({
+        products: [{ ...alcohol, ...product }],
+        batchesByProduct: new Map([['p1', [soon, late]]]),
+        isLoading: false,
+      });
+    }
+
+    it('tells on the card which batch to hand over first', () => {
+      withBatches({ stock: 12, nextBatch: soon });
+      renderModal();
+      const hint = screen.getByText(/Entregar primero: lote A-01, vence 20 dic\. 2026 \(2 unidades\)/);
+      expect(hint.closest('p')?.className).toContain('text-danger');
+    });
+
+    it('only names the batch, without a warning, when it is the only one and lasts', () => {
+      withBatches({ stock: 10, nextBatch: late });
+      renderModal();
+      const hint = screen.getByText(/^Lote B-07, vence 15 jun\. 2028$/);
+      expect(hint.closest('p')?.className).toContain('text-text-3');
+    });
+
+    it('says how many to take from each batch, in boxes only when they are whole', () => {
+      withBatches({ stock: 12, nextBatch: soon });
+      const line = { productUuid: 'p1', productName: 'Alcohol', unitPrice: 5, baseUnit: 'unidad' };
+      const packaging = { uuid: 'pack', label: 'Pack × 2 unidades', factor: 2 };
+      const { unmount } = renderModal({ cart: [{ ...line, quantity: 5 }], total: 25 });
+      const picks = () => screen.getAllByText(/^Saca/).map((item) => item.textContent);
+      expect(picks()).toEqual([
+        'Saca 2 unidades del lote A-01 (vence 20 dic. 2026)',
+        'Saca 3 unidades del lote B-07 (vence 15 jun. 2028)',
+      ]);
+      unmount();
+
+      renderModal({ cart: [{ ...line, quantity: 1 }, { ...line, quantity: 1, packaging }], total: 15 });
+      expect(picks()).toEqual([
+        'Saca 1 unidad del lote A-01 (vence 20 dic. 2026)',
+        'Saca 1 unidad del lote A-01 (vence 20 dic. 2026)',
+        'Saca 1 unidad del lote B-07 (vence 15 jun. 2028)',
+      ]);
+    });
+
+    it('explains a product whose only stock expired', () => {
+      withBatches({ stock: 0, expiredStock: 6, nextBatch: null });
+      renderModal();
+      expect(screen.getByText('Solo queda vencido')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Agregar Alcohol al carrito' })).toBeDisabled();
+    });
   });
 
   it('blocks "Confirmar venta" while the divided payment does not add up', () => {

@@ -102,6 +102,7 @@ describe('mapping rows', () => {
     conversion_factor: 100,
     base_unit: 'unidad',
   };
+  const NO_BATCHES = { sellable: [], expired: [] };
   const posRow = {
     ...packagingColumns,
     id: 'p1',
@@ -116,15 +117,15 @@ describe('mapping rows', () => {
   };
 
   it('prices a presentation with its own price, or by its content when it has none', () => {
-    expect(mapPosProductRow(posRow)).toMatchObject({ unitPrice: 8.5, packaging: BOX });
-    expect(mapPosProductRow({ ...posRow, packaging_price: null }).unitPrice).toBe(10);
-    expect(mapPosProductRow({ ...posRow, packaging_price: 0 }).unitPrice).toBe(0);
+    expect(mapPosProductRow(posRow, NO_BATCHES)).toMatchObject({ unitPrice: 8.5, packaging: BOX });
+    expect(mapPosProductRow({ ...posRow, packaging_price: null }, NO_BATCHES).unitPrice).toBe(10);
+    expect(mapPosProductRow({ ...posRow, packaging_price: 0 }, NO_BATCHES).unitPrice).toBe(0);
   });
 
   it('prefers the human label and leaves the base-unit row without packaging', () => {
-    expect(mapPosProductRow({ ...posRow, packaging_label: 'Caja grande' }).packaging?.label).toBe('Caja grande');
+    expect(mapPosProductRow({ ...posRow, packaging_label: 'Caja grande' }, NO_BATCHES).packaging?.label).toBe('Caja grande');
     expect(
-      mapPosProductRow({ ...posRow, packaging_uuid: null, conversion_factor: null, packaging_price: null }),
+      mapPosProductRow({ ...posRow, packaging_uuid: null, conversion_factor: null, packaging_price: null }, NO_BATCHES),
     ).toMatchObject({ unitPrice: 0.1, packaging: null });
   });
 

@@ -82,12 +82,18 @@ This keeps the search box's live-typing behavior a pure function of `sql`/`param
 passed into `useQuery` — no debounce `useEffect` needed, since `useQuery` already only
 re-subscribes when the SQL/parameters actually change.
 
-**`getAvailableBatches` and `createSale` are the two non-negotiable points from
+**`getBatchesInStock` and `createSale` are the two non-negotiable points from
 PROJECT_SPEC.md section 7.2**: batch stock is always derived via `GROUP BY` +
 `HAVING stock > 0` over the local kardex (never an `UPDATE`), and `createSale` is the
 one `db.writeTransaction()` per sale (sale + sale_items + one inventory_movements row
 per allocated item) — this is also the unit `connector.ts`'s `getNextCrudTransaction()`
 uploads as a single group (see the PowerSync connector note above).
+
+**One query and one allocation for the screen and the sale.** The cards, the "Saca…"
+lines of the cart and `confirmSale` all read `batchesInStockQuery` and go through
+`splitExpired` and `allocateCart` (`domain/allocation.ts`). The batch the seller is told
+to hand over is therefore the one the kardex discounts. An expired batch is never sold
+nor counted as available; it stays in Stock until it is written off.
 
 ## `src/shared/money/` — centralized PEN arithmetic
 

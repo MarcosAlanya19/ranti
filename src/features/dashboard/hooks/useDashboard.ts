@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { startOfTodayIso } from '@/shared/datetime';
+import { todayIsoDate } from '@/shared/datetime';
 import { useAsyncAction, useSearchParamState } from '@/shared/hooks';
 import { ALL_BRANCHES_VALUE, DASHBOARD_VIEW } from '../constants';
 import type { DashboardView } from '../constants';
@@ -180,7 +180,7 @@ export function useDashboard() {
         repository.fetchCurrentStock(branchFilter),
       ]);
       setMarginRows(toMarginRows(mergeWeeklyMargin(margins, shrinkages), loadedBranches));
-      setExpiredValue(expiredStockValue(stock, startOfTodayIso().slice(0, 10)));
+      setExpiredValue(expiredStockValue(stock, todayIsoDate()));
       return;
     }
 

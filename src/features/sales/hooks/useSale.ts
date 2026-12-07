@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/hooks';
-import { nowIso } from '@/shared/datetime';
+import { nowIso, todayIsoDate } from '@/shared/datetime';
 import { notify } from '@/shared/services/toast';
 import { DEFAULT_PAYMENT_METHOD, SALE_STATUS } from '../constants';
 import type { SaleStatus } from '../constants';
@@ -8,17 +8,16 @@ import {
   InsufficientStockError,
   PAYMENT_ERROR,
   addToCart,
-  baseQuantity,
+  allocateCart,
   baseUnitPrice,
   buildSaleMovement,
   cartLineKey,
   cartLineTotal,
   cartTotal,
-  pickBatchesFEFO,
   removeFromCart,
   resolvePayments,
   splitCartLineTotal,
-  subtractAllocations,
+  splitExpired,
   updateQuantity,
 } from '../domain';
 import type { CartLine, PaymentError, PaymentSplit, SaleMovementInput } from '../domain';
@@ -47,6 +46,10 @@ function toSpanishErrorMessage(caught: unknown): string {
     return `Stock insuficiente: se pidieron ${caught.requested} y hay ${caught.available} disponibles.`;
   }
   return caught instanceof Error ? caught.message : 'Ocurrió un error al procesar la venta.';
+}
+
+async function getSellableBatches(productUuid: string, branchUuid: string): Promise<AvailableBatch[]> {
+  return splitExpired(await repository.getBatchesInStock(productUuid, branchUuid), todayIsoDate()).sellable;
 }
 
 export function useSale() {
@@ -109,7 +112,7 @@ export function useSale() {
       if (!profile) return;
       beginTimer();
       try {
-        const batches = await repository.getAvailableBatches(product.productUuid, profile.branchUuid);
+        const batches = await getSellableBatches(product.productUuid, profile.branchUuid);
         const availableStock = batches.reduce((sum, batch) => sum + batch.stock, 0);
         changeCart((current) => addToCart(current, { ...product, quantity }, availableStock));
       } catch (caught) {
@@ -129,7 +132,7 @@ export function useSale() {
       const line = cartRef.current.find((candidate) => cartLineKey(candidate) === lineKey);
       if (!profile || !line) return;
       try {
-        const batches = await repository.getAvailableBatches(line.productUuid, profile.branchUuid);
+        const batches = await getSellableBatches(line.productUuid, profile.branchUuid);
         const availableStock = batches.reduce((sum, batch) => sum + batch.stock, 0);
         changeCart((current) => updateQuantity(current, lineKey, quantity, availableStock));
       } catch (caught) {
@@ -164,42 +167,38 @@ export function useSale() {
       const saleUuid = crypto.randomUUID();
       const itemRows: CreateSaleItemInput[] = [];
       const movementRows: SaleMovementInput[] = [];
-      // Nothing is written until createSale, so the stock a line takes must be
-      // discounted here before the next line of the same product picks its batches.
-      const remainingByProduct = new Map<string, AvailableBatch[]>();
+      const batchesByProduct = new Map<string, AvailableBatch[]>();
+      for (const { productUuid } of cart) {
+        if (batchesByProduct.has(productUuid)) continue;
+        batchesByProduct.set(productUuid, await getSellableBatches(productUuid, profile.branchUuid));
+      }
+      const picksByLine = allocateCart(cart, batchesByProduct);
 
-      for (const line of cart) {
-        const batches =
-          remainingByProduct.get(line.productUuid) ??
-          (await repository.getAvailableBatches(line.productUuid, profile.branchUuid));
-        const allocations = pickBatchesFEFO(batches, baseQuantity(line));
-        remainingByProduct.set(line.productUuid, subtractAllocations(batches, allocations));
+      for (const [lineIndex, line] of cart.entries()) {
+        const picks = picksByLine[lineIndex];
         const lineTotals = splitCartLineTotal(
           cartLineTotal(line),
-          allocations.map((allocation) => allocation.quantity),
+          picks.map((pick) => pick.quantity),
         );
-        const unitCostByBatch = new Map(batches.map((batch) => [batch.batchUuid, batch.unitCost]));
-        for (const [index, allocation] of allocations.entries()) {
-          const unitCost = unitCostByBatch.get(allocation.batchUuid);
-          if (unitCost === undefined) throw new Error('No se encontró el costo del lote vendido.');
+        for (const [index, { batch, quantity }] of picks.entries()) {
           const saleItemUuid = crypto.randomUUID();
           itemRows.push({
             uuid: saleItemUuid,
             saleUuid,
-            batchUuid: allocation.batchUuid,
+            batchUuid: batch.batchUuid,
             branchUuid: profile.branchUuid,
-            quantity: allocation.quantity,
+            quantity,
             unitPrice: baseUnitPrice(line),
             lineTotal: lineTotals[index],
-            unitCost,
+            unitCost: batch.unitCost,
             packagingUuid: line.packaging?.uuid ?? null,
           });
           movementRows.push(
             buildSaleMovement({
               uuid: crypto.randomUUID(),
-              batchUuid: allocation.batchUuid,
+              batchUuid: batch.batchUuid,
               branchUuid: profile.branchUuid,
-              quantity: allocation.quantity,
+              quantity,
               userUuid: profile.uuid,
               saleItemUuid,
             }),

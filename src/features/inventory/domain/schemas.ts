@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { compareIsoDates, startOfTodayIso } from '@/shared/datetime';
+import { compareIsoDates, todayIsoDate } from '@/shared/datetime';
 
 const productUuidField = z.string().min(1, 'Selecciona un producto');
 const batchUuidField = z.string().min(1, 'Selecciona un lote');
@@ -37,7 +37,7 @@ export const purchaseEntrySchema = purchaseEntryShape.superRefine((values, ctx) 
   }
   if (!values.expiryDate) {
     ctx.addIssue({ code: 'custom', path: ['expiryDate'], message: 'La fecha de vencimiento es obligatoria' });
-  } else if (compareIsoDates(values.expiryDate, startOfTodayIso().slice(0, 10)) <= 0) {
+  } else if (compareIsoDates(values.expiryDate, todayIsoDate()) <= 0) {
     ctx.addIssue({ code: 'custom', path: ['expiryDate'], message: 'La fecha de vencimiento debe ser futura' });
   }
 });
