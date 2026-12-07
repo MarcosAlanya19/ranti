@@ -14,6 +14,10 @@ const ticket: SaleTicketData = {
   total: 11,
   startedAt: '2026-07-11T10:00:00.000Z',
   finishedAt: '2026-07-11T10:00:45.000Z',
+  payments: [
+    { methodName: 'Efectivo', amount: 7 },
+    { methodName: 'Yape', amount: 4 },
+  ],
 };
 
 describe('SaleTicket', () => {
@@ -30,6 +34,13 @@ describe('SaleTicket', () => {
     render(<SaleTicket ticket={ticket} onNewSale={vi.fn()} />);
 
     expect(screen.getByText(/Registrada en 45 s/)).toBeInTheDocument();
+  });
+
+  it('lists how the sale was paid', () => {
+    render(<SaleTicket ticket={ticket} onNewSale={vi.fn()} />);
+
+    expect(screen.getByText('Efectivo: S/ 7.00')).toBeInTheDocument();
+    expect(screen.getByText('Yape: S/ 4.00')).toBeInTheDocument();
   });
 
   it('calls onNewSale when the action button is clicked', async () => {

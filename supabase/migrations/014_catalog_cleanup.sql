@@ -174,6 +174,8 @@ end $$;
 -- rejects returns 23503, which the upload connector classifies as permanent
 -- and discards, so the edit would appear to succeed locally and then vanish.
 
+-- The FK goes first: on a re-run it depends on the unique key dropped below.
+alter table product_packagings drop constraint if exists product_packagings_base_unit_fkey;
 alter table products drop constraint if exists products_uuid_base_unit_key;
 alter table products add constraint products_uuid_base_unit_key unique (uuid, base_unit);
 

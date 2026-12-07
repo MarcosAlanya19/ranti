@@ -43,6 +43,11 @@ describe('purchaseEntrySchema', () => {
     expect(result.success).toBe(false);
   });
 
+  it('rejects a negative unit cost on the existing-batch variant', () => {
+    const result = purchaseEntrySchema.safeParse(values({ batchMode: 'existing', batchUuid: 'b1', unitCost: -1 }));
+    expect(result.success).toBe(false);
+  });
+
   it('requires a batch number on the new-batch variant', () => {
     const result = purchaseEntrySchema.safeParse(values({ batchNumber: '  ' }));
     expect(result.success).toBe(false);

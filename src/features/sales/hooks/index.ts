@@ -1,5 +1,6 @@
 export * from './useSale';
 export * from './usePosProducts';
+export * from './usePaymentMethods';
 export * from './useSaleDetail';
 export * from './useSalesHistory';
 export * from './useTodaySalesTotal';

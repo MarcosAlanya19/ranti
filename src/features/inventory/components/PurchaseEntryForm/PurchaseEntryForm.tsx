@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { purchaseEntrySchema } from '@/features/inventory/domain';
 import type { PurchaseEntryFormValues } from '@/features/inventory/domain';
@@ -41,6 +42,12 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
     setValue('productUuid', product.uuid, { shouldValidate: true });
     setValue('batchUuid', '', { shouldValidate: true });
     void loadBatches(product.uuid);
+  }
+
+  // Starts from the batch's last cost so an unchanged price needs no typing.
+  function prefillUnitCost(batchUuid: string) {
+    const batch = batches.find((candidate) => candidate.batchUuid === batchUuid);
+    if (batch) setValue('unitCost', batch.lastUnitCost, { shouldValidate: true });
   }
 
   async function onSubmit(values: PurchaseEntryFormValues) {
@@ -85,19 +92,22 @@ export function PurchaseEntryForm({ onSaved }: PurchaseEntryFormProps) {
             value: batch.batchUuid,
             label: `${batch.batchNumber} (stock: ${batch.stock})`,
           }))}
+          rules={{ onChange: (event: ChangeEvent<HTMLSelectElement>) => prefillUnitCost(event.target.value) }}
         />
       ) : (
         <>
           <TextField name="batchNumber" label="Número de lote" />
           <TextField name="expiryDate" label="Fecha de vencimiento" type="date" />
-          <TextField
-            name="unitCost"
-            label="Costo unitario (S/)"
-            type="number"
-            rules={{ valueAsNumber: true }}
-          />
         </>
       )}
+
+      <TextField
+        name="unitCost"
+        label="Costo unitario (S/)"
+        type="number"
+        helperText={batchMode === 'existing' ? 'Costo de esta compra. Cámbialo si el precio varió.' : undefined}
+        rules={{ valueAsNumber: true }}
+      />
 
       <div className="flex items-end gap-2">
         <div className="flex-1">

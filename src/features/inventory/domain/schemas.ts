@@ -20,6 +20,9 @@ const purchaseEntryShape = z.object({
 });
 
 export const purchaseEntrySchema = purchaseEntryShape.superRefine((values, ctx) => {
+  if (values.unitCost < 0) {
+    ctx.addIssue({ code: 'custom', path: ['unitCost'], message: 'El costo unitario no puede ser negativo' });
+  }
   if (values.batchMode === 'existing') {
     if (!values.batchUuid) {
       ctx.addIssue({ code: 'custom', path: ['batchUuid'], message: 'Selecciona un lote' });
@@ -31,9 +34,6 @@ export const purchaseEntrySchema = purchaseEntryShape.superRefine((values, ctx) 
   }
   if (!values.expiryDate) {
     ctx.addIssue({ code: 'custom', path: ['expiryDate'], message: 'La fecha de vencimiento es obligatoria' });
-  }
-  if (values.unitCost < 0) {
-    ctx.addIssue({ code: 'custom', path: ['unitCost'], message: 'El costo unitario no puede ser negativo' });
   }
 });
 export type PurchaseEntryFormValues = z.infer<typeof purchaseEntryShape>;

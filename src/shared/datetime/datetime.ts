@@ -25,6 +25,14 @@ const dateFormatter = new Intl.DateTimeFormat('es-PE', {
   dateStyle: 'medium',
 });
 
+// A date-only string ('YYYY-MM-DD') is a calendar day, not an instant. Date parses
+// it as UTC midnight, which is still the PREVIOUS day in Lima.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const calendarDayFormatter = new Intl.DateTimeFormat('es-PE', {
+  timeZone: 'UTC',
+  dateStyle: 'medium',
+});
+
 const longDateFormatter = new Intl.DateTimeFormat('es-PE', {
   timeZone: LIMA_TIME_ZONE,
   weekday: 'long',
@@ -51,7 +59,8 @@ export function formatDateTime(iso: string): string {
 }
 
 export function formatDate(iso: string): string {
-  return normalizeSpaces(dateFormatter.format(new Date(iso)));
+  const formatter = DATE_ONLY.test(iso) ? calendarDayFormatter : dateFormatter;
+  return normalizeSpaces(formatter.format(new Date(iso)));
 }
 
 export function formatTodayLong(): string {

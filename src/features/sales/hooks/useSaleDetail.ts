@@ -6,6 +6,12 @@ import * as repository from '../repository';
 export function useSaleDetail(saleUuid: string | null) {
   const { sql, parameters } = repository.saleDetailQuery(saleUuid ?? '');
   const { data, isLoading } = useQuery(sql, parameters);
+  const paymentsQuery = repository.salePaymentsQuery(saleUuid ?? '');
+  const { data: paymentRows } = useQuery(paymentsQuery.sql, paymentsQuery.parameters);
 
-  return { items: data.map(repository.mapSaleItemDetailRow), isLoading };
+  return {
+    items: data.map(repository.mapSaleItemDetailRow),
+    payments: paymentRows.map(repository.mapSalePaymentRow),
+    isLoading,
+  };
 }

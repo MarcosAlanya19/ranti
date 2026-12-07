@@ -1,7 +1,7 @@
 -- Multi-tenancy (organizations) + multi-branch user access + brands catalog.
 --
 -- ADDITIVE migration. Run manually in the Supabase SQL Editor after
--- 013_catalog_model.sql.
+-- 014_catalog_cleanup.sql.
 --
 -- Re-run safety: tables, columns, indexes, backfills and the seed are all
 -- re-runnable (if not exists / on conflict / deterministic uuids / "where
@@ -9,7 +9,7 @@
 -- is wrapped in a `do $$` guard against pg_constraint / pg_publication_tables,
 -- and EVERY policy touched here is written as `drop policy if exists` +
 -- `create policy` — Postgres has no `create policy if not exists`, and this
--- migration rewrites 14 live policies, so a partial apply MUST be resumable
+-- migration writes 32 policies, so a partial apply MUST be resumable
 -- by re-running the whole file rather than hand-picking the failing
 -- statement (which is what 013's header had to ask for).
 --
@@ -105,7 +105,7 @@ alter table profiles alter column organization_uuid set not null;
 -- Replaces profiles.branch_uuid as the source of WHERE a user may operate.
 --
 -- profiles.branch_uuid IS NOT DROPPED IN THIS MIGRATION, on purpose:
---   * this file already rewrites 14 live RLS policies; dropping the column
+--   * this file already writes 32 RLS policies; dropping the column
 --     the old policies read in the SAME migration makes a partial failure
 --     unrecoverable — the half-applied database would have neither the old
 --     predicate's column nor the new predicate's policies;
@@ -209,6 +209,30 @@ alter table product_packagings alter column organization_uuid set not null;
 -- (same shape as products.category_uuid in 003).
 alter table products add column if not exists brand_uuid uuid references brands (uuid);
 
+-- SAME-TENANT REFERENCES -------------------------------------------------------
+--
+-- A single-column FK accepts a category or brand of ANOTHER organization: the FK
+-- engine bypasses RLS. Composite FKs (the mechanism of 013 and 014) refuse it.
+-- MATCH SIMPLE keeps a NULL category_uuid / brand_uuid valid.
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'categories_uuid_organization_key') then
+    alter table categories add constraint categories_uuid_organization_key unique (uuid, organization_uuid);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'brands_uuid_organization_key') then
+    alter table brands add constraint brands_uuid_organization_key unique (uuid, organization_uuid);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'products_category_same_org_fkey') then
+    alter table products add constraint products_category_same_org_fkey
+      foreign key (category_uuid, organization_uuid) references categories (uuid, organization_uuid);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'products_brand_same_org_fkey') then
+    alter table products add constraint products_brand_same_org_fkey
+      foreign key (brand_uuid, organization_uuid) references brands (uuid, organization_uuid);
+  end if;
+end $$;
+
 -- PER-TENANT UNIQUENESS -------------------------------------------------------
 --
 -- 001_initial_schema.sql declared `products.code text not null unique` —
@@ -247,6 +271,14 @@ create or replace function my_org() returns uuid
 language sql stable security definer set search_path = public as $$
   select organization_uuid from profiles where uuid = auth.uid()
 $$;
+
+-- The client does not declare organization_uuid on these tables, so its inserts
+-- omit the column. Without a default every new product, category or packaging
+-- would fail with 23502, which the upload connector discards as permanent.
+-- The policies below still check the value, so a default cannot cross tenants.
+alter table products           alter column organization_uuid set default my_org();
+alter table categories         alter column organization_uuid set default my_org();
+alter table product_packagings alter column organization_uuid set default my_org();
 
 -- WHERE the caller may operate. Returns a SET: one row for a seller, N rows
 -- for an owner/admin over N stores. Used as `branch_uuid in (select my_branches())`.
@@ -417,8 +449,8 @@ create policy profiles_self_update on profiles
 --
 -- Mechanical rewrite of `branch_uuid = my_branch()` into
 -- `branch_uuid in (select my_branches())`, plus org-bounding of the existing
--- `or my_role() = 'admin'` escape hatch. Nothing else about these policies
--- changes: the append-only tables still have NO update/delete policies (with
+-- `or my_role() = 'admin'` escape hatch. Apart from batches_update, nothing else
+-- about these policies changes: the append-only tables still have NO update/delete policies (with
 -- RLS enabled, an operation without a policy is denied), and the
 -- movement_type / user_uuid conditions from 009 are carried over verbatim.
 
@@ -436,10 +468,13 @@ create policy batches_insert on batches
   with check (branch_uuid in (select my_branches()));
 
 drop policy if exists batches_update on batches;
+-- Admin-only, unlike its 001 predecessor, which let any seller rewrite any
+-- column of a batch in their branch, unit_cost included. No client path issues
+-- an UPDATE on batches (entries only INSERT), so this removes no feature.
 create policy batches_update on batches
   for update to authenticated
-  using (branch_uuid in (select my_branches()))
-  with check (branch_uuid in (select my_branches()));
+  using (my_role() = 'admin' and branch_uuid in (select my_org_branches()))
+  with check (my_role() = 'admin' and branch_uuid in (select my_org_branches()));
 
 drop policy if exists sales_read on sales;
 create policy sales_read on sales

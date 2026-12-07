@@ -19,6 +19,8 @@ bucket_definitions:
         FROM roles
       - SELECT code AS id, code, display_name, sunat_code
         FROM packaging_types
+      - SELECT code AS id, code, display_name, sort_order
+        FROM payment_methods
 
   # Tenant catalog. Parameterized by the caller's organization: before 014 this
   # bucket had no parameters, so every device downloaded every tenant's branches,
@@ -81,7 +83,7 @@ bucket_definitions:
         FROM batches
         WHERE branch_uuid = bucket.branch_uuid AND deleted_at IS NULL
       - SELECT uuid AS id, batch_uuid, branch_uuid, movement_type,
-               quantity, user_uuid, reference_uuid, created_at
+               quantity, user_uuid, reference_uuid, created_at, unit_cost
         FROM inventory_movements
         WHERE branch_uuid = bucket.branch_uuid
       - SELECT uuid AS id, branch_uuid, user_uuid, started_at,
@@ -89,8 +91,11 @@ bucket_definitions:
         FROM sales
         WHERE branch_uuid = bucket.branch_uuid
       - SELECT uuid AS id, sale_uuid, batch_uuid, branch_uuid,
-               quantity, unit_price, line_total, packaging_uuid
+               quantity, unit_price, line_total, packaging_uuid, unit_cost
         FROM sale_items
+        WHERE branch_uuid = bucket.branch_uuid
+      - SELECT uuid AS id, sale_uuid, branch_uuid, payment_method, amount
+        FROM sale_payments
         WHERE branch_uuid = bucket.branch_uuid
       - SELECT uuid AS id, batch_uuid, branch_uuid, days_remaining,
                acknowledged, generated_at

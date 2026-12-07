@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
+import { startOfTodayIso } from '@/shared/datetime';
 import { useAsyncAction, useSearchParamState } from '@/shared/hooks';
 import { ALL_BRANCHES_VALUE, DASHBOARD_VIEW } from '../constants';
 import type { DashboardView } from '../constants';
-import { aggregateStockValueByProduct } from '../domain';
+import {
+  aggregateStockValueByProduct,
+  expiredStockValue,
+  grossProfit,
+  marginPct,
+  mergeWeeklyMargin,
+} from '../domain';
+import type { WeeklyMargin } from '../domain';
 import * as repository from '../repository';
 import type { AvgSaleTimeRow, Branch, CurrentStockRow, Product, WeeklyExpiredRow } from '../repository';
 
@@ -37,6 +45,43 @@ export interface SaleTimeDisplayRow {
   avgSeconds: number;
   salesCount: number;
 }
+
+export interface MarginDisplayRow {
+  key: string;
+  branchName: string;
+  weekStart: string;
+  revenue: number;
+  uncostedRevenue: number;
+  cost: number;
+  grossProfit: number;
+  marginPct: number | null;
+  shrinkageCost: number;
+}
+
+export interface PaymentDisplayRow {
+  key: string;
+  branchName: string;
+  weekStart: string;
+  methodName: string;
+  amount: number;
+  salesCount: number;
+}
+
+export interface UnreconciledDisplayRow {
+  key: string;
+  saleUuid: string;
+  branchName: string;
+  startedAt: string;
+  totalAmount: number;
+  paidAmount: number;
+}
+
+export interface UnreconciledSummary {
+  rows: UnreconciledDisplayRow[];
+  totalCount: number;
+}
+
+const NO_UNRECONCILED: UnreconciledSummary = { rows: [], totalCount: 0 };
 
 function branchNameOf(branches: Branch[], branchUuid: string): string {
   return branches.find((branch) => branch.uuid === branchUuid)?.name ?? UNKNOWN_LABEL;
@@ -80,6 +125,16 @@ function toSaleTimeRows(rows: AvgSaleTimeRow[], branches: Branch[]): SaleTimeDis
   }));
 }
 
+function toMarginRows(rows: WeeklyMargin[], branches: Branch[]): MarginDisplayRow[] {
+  return rows.map(({ branchUuid, ...row }) => ({
+    ...row,
+    key: `${branchUuid}-${row.weekStart}`,
+    branchName: branchNameOf(branches, branchUuid),
+    grossProfit: grossProfit(row),
+    marginPct: marginPct(row),
+  }));
+}
+
 export function useDashboard() {
   const [viewParam, setView] = useSearchParamState('view', DEFAULT_VIEW);
   const [branchUuid, setBranchUuid] = useSearchParamState('branch', ALL_BRANCHES_VALUE);
@@ -89,6 +144,10 @@ export function useDashboard() {
   const [stockRows, setStockRows] = useState<StockDisplayRow[]>([]);
   const [expiredRows, setExpiredRows] = useState<ExpiredDisplayRow[]>([]);
   const [saleTimeRows, setSaleTimeRows] = useState<SaleTimeDisplayRow[]>([]);
+  const [marginRows, setMarginRows] = useState<MarginDisplayRow[]>([]);
+  const [expiredValue, setExpiredValue] = useState(0);
+  const [paymentRows, setPaymentRows] = useState<PaymentDisplayRow[]>([]);
+  const [unreconciled, setUnreconciled] = useState<UnreconciledSummary>(NO_UNRECONCILED);
 
   const fetchActiveDataset = useCallback(async () => {
     const branchFilter = branchUuid || undefined;
@@ -107,6 +166,42 @@ export function useDashboard() {
     if (view === DASHBOARD_VIEW.Expired) {
       const rows = await repository.fetchWeeklyExpired(branchFilter);
       setExpiredRows(toExpiredRows(rows, loadedBranches));
+      return;
+    }
+
+    if (view === DASHBOARD_VIEW.Margin) {
+      const [margins, shrinkages, stock] = await Promise.all([
+        repository.fetchWeeklyMargin(branchFilter),
+        repository.fetchWeeklyShrinkage(branchFilter),
+        repository.fetchCurrentStock(branchFilter),
+      ]);
+      setMarginRows(toMarginRows(mergeWeeklyMargin(margins, shrinkages), loadedBranches));
+      setExpiredValue(expiredStockValue(stock, startOfTodayIso().slice(0, 10)));
+      return;
+    }
+
+    if (view === DASHBOARD_VIEW.Payments) {
+      const [payments, methodNames, pending] = await Promise.all([
+        repository.fetchWeeklyPayments(branchFilter),
+        repository.fetchPaymentMethodNames(),
+        repository.fetchUnreconciledSales(branchFilter),
+      ]);
+      setPaymentRows(
+        payments.map(({ branchUuid: rowBranch, methodCode, ...row }) => ({
+          ...row,
+          key: `${rowBranch}-${row.weekStart}-${methodCode}`,
+          branchName: branchNameOf(loadedBranches, rowBranch),
+          methodName: methodNames.get(methodCode) ?? methodCode,
+        })),
+      );
+      setUnreconciled({
+        totalCount: pending.totalCount,
+        rows: pending.sales.map(({ branchUuid: rowBranch, ...sale }) => ({
+          ...sale,
+          key: sale.saleUuid,
+          branchName: branchNameOf(loadedBranches, rowBranch),
+        })),
+      });
       return;
     }
 
@@ -131,6 +226,10 @@ export function useDashboard() {
     stockRows,
     expiredRows,
     saleTimeRows,
+    marginRows,
+    expiredValue,
+    paymentRows,
+    unreconciled,
     isLoading,
     error,
     reload: load,

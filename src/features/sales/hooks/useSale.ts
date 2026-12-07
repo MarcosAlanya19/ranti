@@ -2,22 +2,25 @@ import { useCallback, useState } from 'react';
 import { useAuth } from '@/features/auth/hooks';
 import { nowIso } from '@/shared/datetime';
 import { notify } from '@/shared/services/toast';
-import { SALE_STATUS } from '../constants';
+import { DEFAULT_PAYMENT_METHOD, SALE_STATUS } from '../constants';
 import type { SaleStatus } from '../constants';
 import {
   InsufficientStockError,
+  PAYMENT_ERROR,
   addToCart,
   buildSaleMovement,
   cartLineTotal,
   cartTotal,
   pickBatchesFEFO,
   removeFromCart,
+  resolvePayments,
   splitCartLineTotal,
   updateQuantity,
 } from '../domain';
-import type { CartLine, SaleMovementInput } from '../domain';
+import type { CartLine, PaymentError, PaymentSplit, SaleMovementInput } from '../domain';
 import * as repository from '../repository';
 import type { CreateSaleItemInput } from '../repository';
+import { usePaymentMethods } from './usePaymentMethods';
 
 export interface NewCartLine {
   productUuid: string;
@@ -31,7 +34,13 @@ export interface SaleTicketData {
   total: number;
   startedAt: string;
   finishedAt: string;
+  payments: { methodName: string; amount: number }[];
 }
+
+const PAYMENT_ERROR_MESSAGES: Record<PaymentError, string> = {
+  [PAYMENT_ERROR.AmountRequired]: 'Ingresa un monto mayor a 0 en cada método.',
+  [PAYMENT_ERROR.ExceedsTotal]: 'Los montos superan el total de la venta.',
+};
 
 function toSpanishErrorMessage(caught: unknown): string {
   if (caught instanceof InsufficientStockError) {
@@ -46,14 +55,38 @@ export function useSale() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [ticket, setTicket] = useState<SaleTicketData | null>(null);
+  const paymentMethods = usePaymentMethods();
+  const [paymentMethod, setPaymentMethod] = useState(DEFAULT_PAYMENT_METHOD.code);
+  const [paymentSplits, setPaymentSplits] = useState<PaymentSplit[]>([]);
+
+  const resetPayment = useCallback(() => {
+    setPaymentMethod(DEFAULT_PAYMENT_METHOD.code);
+    setPaymentSplits([]);
+  }, []);
+
+  const addPaymentSplit = useCallback((method: string) => {
+    setPaymentSplits((current) => [...current, { id: crypto.randomUUID(), method, amount: '' }]);
+  }, []);
+
+  const updatePaymentSplit = useCallback((id: string, changes: Partial<Omit<PaymentSplit, 'id'>>) => {
+    setPaymentSplits((current) => current.map((split) => (split.id === id ? { ...split, ...changes } : split)));
+  }, []);
+
+  const removePaymentSplit = useCallback((id: string) => {
+    setPaymentSplits((current) => current.filter((split) => split.id !== id));
+  }, []);
+
+  const total = cartTotal(cart);
+  const paymentResolution = resolvePayments(total, paymentMethod, paymentSplits);
 
   // OE.3 indicator: the timer starts here, on the user's click — never in an effect.
   const startSale = useCallback(() => {
     setStartedAt(nowIso());
     setCart([]);
     setTicket(null);
+    resetPayment();
     setStatus(SALE_STATUS.InProgress);
-  }, []);
+  }, [resetPayment]);
 
   const addProduct = useCallback(
     async (product: NewCartLine, quantity: number) => {
@@ -101,6 +134,12 @@ export function useSale() {
       return;
     }
 
+    const resolution = resolvePayments(total, paymentMethod, paymentSplits);
+    if (!resolution.ok) {
+      notify.error(PAYMENT_ERROR_MESSAGES[resolution.error]);
+      return;
+    }
+
     setStatus(SALE_STATUS.Saving);
     try {
       const saleUuid = crypto.randomUUID();
@@ -114,7 +153,10 @@ export function useSale() {
           cartLineTotal(line),
           allocations.map((allocation) => allocation.quantity),
         );
+        const unitCostByBatch = new Map(batches.map((batch) => [batch.batchUuid, batch.unitCost]));
         for (const [index, allocation] of allocations.entries()) {
+          const unitCost = unitCostByBatch.get(allocation.batchUuid);
+          if (unitCost === undefined) throw new Error('No se encontró el costo del lote vendido.');
           const saleItemUuid = crypto.randomUUID();
           itemRows.push({
             uuid: saleItemUuid,
@@ -124,6 +166,7 @@ export function useSale() {
             quantity: allocation.quantity,
             unitPrice: line.unitPrice,
             lineTotal: lineTotals[index],
+            unitCost,
           });
           movementRows.push(
             buildSaleMovement({
@@ -139,7 +182,6 @@ export function useSale() {
       }
 
       const finishedAt = nowIso();
-      const total = cartTotal(cart);
 
       await repository.createSale(
         {
@@ -152,16 +194,27 @@ export function useSale() {
         },
         itemRows,
         movementRows,
+        resolution.payments,
       );
 
-      setTicket({ saleUuid, items: cart, total, startedAt, finishedAt });
+      setTicket({
+        saleUuid,
+        items: cart,
+        total,
+        startedAt,
+        finishedAt,
+        payments: resolution.payments.map(({ method, amount }) => ({
+          methodName: paymentMethods.find((option) => option.code === method)?.name ?? method,
+          amount,
+        })),
+      });
       setStatus(SALE_STATUS.Done);
       notify.success('Venta registrada correctamente.');
     } catch (caught) {
       setStatus(SALE_STATUS.Error);
       notify.error(toSpanishErrorMessage(caught));
     }
-  }, [cart, profile, startedAt]);
+  }, [cart, total, profile, startedAt, paymentMethod, paymentMethods, paymentSplits]);
 
   const startNewSale = useCallback(() => {
     startSale();
@@ -174,14 +227,25 @@ export function useSale() {
     setCart([]);
     setStartedAt(null);
     setTicket(null);
-  }, []);
+    resetPayment();
+  }, [resetPayment]);
 
   return {
     status,
     cart,
-    total: cartTotal(cart),
+    total,
     startedAt,
     ticket,
+    paymentMethods,
+    paymentMethod,
+    setPaymentMethod,
+    paymentSplits,
+    addPaymentSplit,
+    updatePaymentSplit,
+    removePaymentSplit,
+    // What the main method is left to pay, or why the division is not valid yet.
+    paymentRemainder: paymentResolution.ok ? paymentResolution.remainder : null,
+    paymentError: paymentResolution.ok ? null : PAYMENT_ERROR_MESSAGES[paymentResolution.error],
     startSale,
     addProduct,
     removeItem,

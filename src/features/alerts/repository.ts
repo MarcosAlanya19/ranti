@@ -27,14 +27,20 @@ export interface Alert {
   generatedAt: string;
 }
 
+// Shared by the list and the badge count: an alert whose batch or product is gone
+// must be missing from both, or the bell shows a number its list cannot explain.
+const ALERT_FROM = `
+  FROM ${TABLES.EXPIRY_ALERTS} a
+  JOIN ${TABLES.BATCHES} b ON b.id = a.batch_uuid
+  JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+`;
+
 const ALERT_SELECT = `
   SELECT a.id AS uuid, a.batch_uuid AS batch_uuid, b.batch_number AS batch_number,
          b.expiry_date AS expiry_date, p.name AS product_name, p.code AS product_code,
          a.days_remaining AS days_remaining, a.acknowledged AS acknowledged,
          a.generated_at AS generated_at
-  FROM ${TABLES.EXPIRY_ALERTS} a
-  JOIN ${TABLES.BATCHES} b ON b.id = a.batch_uuid
-  JOIN ${TABLES.PRODUCTS} p ON p.id = b.product_uuid
+  ${ALERT_FROM}
 `;
 
 export function pendingAlertsQuery(branchUuid: string): { sql: string; parameters: string[] } {
@@ -74,7 +80,7 @@ interface AlertsCountRow {
 
 export function pendingAlertsCountQuery(branchUuid: string): { sql: string; parameters: string[] } {
   return {
-    sql: `SELECT COUNT(*) AS pending_count FROM ${TABLES.EXPIRY_ALERTS} WHERE branch_uuid = ? AND acknowledged = 0`,
+    sql: `SELECT COUNT(*) AS pending_count ${ALERT_FROM} WHERE a.branch_uuid = ? AND a.acknowledged = 0`,
     parameters: [branchUuid],
   };
 }

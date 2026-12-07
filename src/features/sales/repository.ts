@@ -1,7 +1,8 @@
 import { getPowerSync } from '@/lib/powersync';
-import { TABLES } from '@/shared/constants';
+import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
-import type { BatchStock, SaleMovementInput } from './domain';
+import { roundRate } from '@/shared/money';
+import type { BatchStock, SaleMovementInput, SalePayment } from './domain';
 
 // Only module in this feature allowed to import lib/ (see docs/DESIGN_NOTES.md).
 
@@ -183,28 +184,89 @@ export function mapSaleItemDetailRow(row: SaleItemDetailRow): SaleItemDetail {
   };
 }
 
+interface PaymentMethodRow {
+  code: string;
+  display_name: string;
+}
+
+export interface PaymentMethod {
+  code: string;
+  name: string;
+}
+
+export function paymentMethodsQuery(): SqlQuery {
+  return {
+    sql: `SELECT code, display_name FROM ${TABLES.PAYMENT_METHODS} ORDER BY sort_order ASC, display_name ASC`,
+    parameters: [],
+  };
+}
+
+export function mapPaymentMethodRow(row: PaymentMethodRow): PaymentMethod {
+  return { code: row.code, name: row.display_name };
+}
+
+interface SalePaymentRow {
+  id: string;
+  method_name: string;
+  amount: number;
+}
+
+export interface SalePaymentDetail {
+  uuid: string;
+  methodName: string;
+  amount: number;
+}
+
+// LEFT JOIN: a payment whose method has not synced yet still shows, by its code.
+export function salePaymentsQuery(saleUuid: string): SqlQuery {
+  return {
+    sql: `SELECT sp.id AS id, COALESCE(pm.display_name, sp.payment_method) AS method_name, sp.amount AS amount
+          FROM ${TABLES.SALE_PAYMENTS} sp
+          LEFT JOIN ${TABLES.PAYMENT_METHODS} pm ON pm.id = sp.payment_method
+          WHERE sp.sale_uuid = ?
+          ORDER BY sp.amount DESC`,
+    parameters: [saleUuid],
+  };
+}
+
+export function mapSalePaymentRow(row: SalePaymentRow): SalePaymentDetail {
+  return { uuid: row.id, methodName: row.method_name, amount: row.amount };
+}
+
 interface BatchStockRow {
   batch_uuid: string;
   batch_number: string;
   expiry_date: string;
   stock: number;
+  unit_cost: number;
 }
 
+export interface AvailableBatch extends BatchStock {
+  unitCost: number;
+}
+
+// unit_cost is the quantity-weighted average of the batch's purchase entries — the
+// same expression as the batch_unit_costs view (018_gross_margin.sql).
 // Aggregates the kardex per batch, FEFO order, zero stock excluded — never an UPDATE.
 export async function getAvailableBatches(
   productUuid: string,
   branchUuid: string,
-): Promise<BatchStock[]> {
+): Promise<AvailableBatch[]> {
   const rows = await getPowerSync().getAll<BatchStockRow>(
     `SELECT b.id AS batch_uuid, b.batch_number AS batch_number, b.expiry_date AS expiry_date,
-            COALESCE(SUM(m.quantity), 0) AS stock
+            COALESCE(SUM(m.quantity), 0) AS stock,
+            COALESCE(
+              SUM(CASE WHEN m.movement_type = ? THEN m.quantity * COALESCE(m.unit_cost, b.unit_cost) END)
+                / SUM(CASE WHEN m.movement_type = ? THEN m.quantity END),
+              b.unit_cost
+            ) AS unit_cost
      FROM ${TABLES.BATCHES} b
      LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
      WHERE b.product_uuid = ? AND b.branch_uuid = ?
-     GROUP BY b.id, b.batch_number, b.expiry_date
+     GROUP BY b.id, b.batch_number, b.expiry_date, b.unit_cost
      HAVING stock > 0
      ORDER BY b.expiry_date ASC`,
-    [productUuid, branchUuid],
+    [MOVEMENT_TYPES.PurchaseEntry, MOVEMENT_TYPES.PurchaseEntry, productUuid, branchUuid],
   );
 
   return rows.map((row) => ({
@@ -213,6 +275,7 @@ export async function getAvailableBatches(
     batchNumber: row.batch_number,
     expiryDate: row.expiry_date,
     stock: row.stock,
+    unitCost: roundRate(row.unit_cost),
   }));
 }
 
@@ -255,13 +318,17 @@ export interface CreateSaleItemInput {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  unitCost: number;
 }
 
-// ONE writeTransaction: sale + sale_items + one inventory_movements row per item.
+// ONE writeTransaction: sale + sale_items + one inventory_movements row per item + payments.
+// Payments go LAST: the connector uploads operations one by one and a permanent error
+// discards everything after it, so a rejected payment must never cost the stock exit.
 export async function createSale(
   sale: CreateSaleInput,
   items: CreateSaleItemInput[],
   movements: SaleMovementInput[],
+  payments: SalePayment[],
 ): Promise<void> {
   const db = getPowerSync();
   await db.writeTransaction(async (tx) => {
@@ -280,8 +347,8 @@ export async function createSale(
 
     for (const item of items) {
       await tx.execute(
-        `INSERT INTO ${TABLES.SALE_ITEMS} (id, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price, line_total)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO ${TABLES.SALE_ITEMS} (id, sale_uuid, batch_uuid, branch_uuid, quantity, unit_price, line_total, unit_cost)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.uuid,
           item.saleUuid,
@@ -290,6 +357,7 @@ export async function createSale(
           item.quantity,
           item.unitPrice,
           item.lineTotal,
+          item.unitCost,
         ],
       );
     }
@@ -309,6 +377,14 @@ export async function createSale(
           movement.referenceUuid,
           nowIso(),
         ],
+      );
+    }
+
+    for (const payment of payments) {
+      await tx.execute(
+        `INSERT INTO ${TABLES.SALE_PAYMENTS} (id, sale_uuid, branch_uuid, payment_method, amount)
+         VALUES (?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), sale.uuid, sale.branchUuid, payment.method, payment.amount],
       );
     }
   });

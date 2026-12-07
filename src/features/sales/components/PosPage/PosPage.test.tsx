@@ -75,7 +75,7 @@ const SAMPLE_ITEM = {
 
 describe('PosPage', () => {
   beforeEach(() => {
-    mockUseSaleDetail.mockReturnValue({ items: [], isLoading: false });
+    mockUseSaleDetail.mockReturnValue({ payments: [], items: [], isLoading: false });
   });
 
   it('shows the loading skeleton while the history query is loading', () => {
@@ -162,7 +162,7 @@ describe('PosPage', () => {
     mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
     mockUseSale.mockReturnValue(baseSale());
     mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
-    mockUseSaleDetail.mockReturnValue({ items: [SAMPLE_ITEM], isLoading: false });
+    mockUseSaleDetail.mockReturnValue({ payments: [], items: [SAMPLE_ITEM], isLoading: false });
     const user = userEvent.setup();
 
     render(<PosPage />);
@@ -179,7 +179,7 @@ describe('PosPage', () => {
     mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
     mockUseSale.mockReturnValue(baseSale());
     mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
-    mockUseSaleDetail.mockReturnValue({ items: [SAMPLE_ITEM], isLoading: false });
+    mockUseSaleDetail.mockReturnValue({ payments: [], items: [SAMPLE_ITEM], isLoading: false });
     const user = userEvent.setup();
 
     render(<PosPage />);
@@ -195,7 +195,7 @@ describe('PosPage', () => {
     mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
     mockUseSale.mockReturnValue(baseSale());
     mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
-    mockUseSaleDetail.mockReturnValue({ items: [], isLoading: true });
+    mockUseSaleDetail.mockReturnValue({ payments: [], items: [], isLoading: true });
     const user = userEvent.setup();
 
     render(<PosPage />);
@@ -208,7 +208,7 @@ describe('PosPage', () => {
     mockUseAuth.mockReturnValue({ profile: { role: 'seller', branchUuid: 'branch-1' } });
     mockUseSale.mockReturnValue(baseSale());
     mockUseSalesHistory.mockReturnValue(baseHistory({ sales: [SAMPLE_SALE], totalCount: 1 }));
-    mockUseSaleDetail.mockReturnValue({ items: [], isLoading: false });
+    mockUseSaleDetail.mockReturnValue({ payments: [], items: [], isLoading: false });
     const user = userEvent.setup();
 
     render(<PosPage />);

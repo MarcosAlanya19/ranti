@@ -2,7 +2,7 @@ import { getPowerSync } from '@/lib/powersync';
 import { MOVEMENT_TYPES, TABLES } from '@/shared/constants';
 import type { MovementType } from '@/shared/constants';
 import { nowIso, sqlNormalizedTimestamp } from '@/shared/datetime';
-import { multiplyMoney } from '@/shared/money';
+import { roundMoney } from '@/shared/money';
 import { toBaseUnit, type BaseUnit } from '@/shared/units';
 import type { AuditSnapshot, InventoryMovementInput, NewBatch } from './domain';
 
@@ -96,6 +96,7 @@ interface BatchWithStockRow {
   batch_number: string;
   expiry_date: string;
   stock: number;
+  last_unit_cost: number;
 }
 
 export interface BatchWithStock {
@@ -103,6 +104,8 @@ export interface BatchWithStock {
   batchNumber: string;
   expiryDate: string;
   stock: number;
+  // Cost of the batch's most recent purchase entry: the restock form's starting value.
+  lastUnitCost: number;
 }
 
 export async function getBatchesWithStock(
@@ -111,13 +114,18 @@ export async function getBatchesWithStock(
 ): Promise<BatchWithStock[]> {
   const rows = await getPowerSync().getAll<BatchWithStockRow>(
     `SELECT b.id AS batch_uuid, b.batch_number AS batch_number, b.expiry_date AS expiry_date,
-            COALESCE(SUM(m.quantity), 0) AS stock
+            COALESCE(SUM(m.quantity), 0) AS stock,
+            COALESCE((
+              SELECT last.unit_cost FROM ${TABLES.INVENTORY_MOVEMENTS} last
+              WHERE last.batch_uuid = b.id AND last.movement_type = ? AND last.unit_cost IS NOT NULL
+              ORDER BY ${sqlNormalizedTimestamp('last.created_at')} DESC LIMIT 1
+            ), b.unit_cost) AS last_unit_cost
      FROM ${TABLES.BATCHES} b
      LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
      WHERE b.product_uuid = ? AND b.branch_uuid = ?
-     GROUP BY b.id, b.batch_number, b.expiry_date
+     GROUP BY b.id, b.batch_number, b.expiry_date, b.unit_cost
      ORDER BY b.expiry_date ASC`,
-    [productUuid, branchUuid],
+    [MOVEMENT_TYPES.PurchaseEntry, productUuid, branchUuid],
   );
 
   return rows.map((row) => ({
@@ -125,6 +133,7 @@ export async function getBatchesWithStock(
     batchNumber: row.batch_number,
     expiryDate: row.expiry_date,
     stock: row.stock,
+    lastUnitCost: row.last_unit_cost,
   }));
 }
 
@@ -254,10 +263,12 @@ export interface CreatePurchaseEntryInput {
 // is deliberate — inserting without it succeeds locally and is then DISCARDED by
 // the upload connector's fatal-error path, losing the entry with no user-visible
 // trace. A loud failure is strictly better than a silent one.
+// No deleted_at filter: the sync rules already exclude deleted warehouses, and the
+// local table does not declare that column, so naming it makes the query fail.
 async function branchWarehouseUuid(branchUuid: string): Promise<string> {
   const rows = await getPowerSync().getAll<{ id: string }>(
     `SELECT id FROM ${TABLES.WAREHOUSES}
-     WHERE branch_uuid = ? AND deleted_at IS NULL
+     WHERE branch_uuid = ?
      ORDER BY name ASC LIMIT 1`,
     [branchUuid],
   );
@@ -294,8 +305,8 @@ export async function createPurchaseEntry({
     }
     await tx.execute(
       `INSERT INTO ${TABLES.INVENTORY_MOVEMENTS}
-         (id, batch_uuid, branch_uuid, movement_type, quantity, user_uuid, reference_uuid, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, batch_uuid, branch_uuid, movement_type, quantity, user_uuid, reference_uuid, created_at, unit_cost)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         movement.uuid,
         movement.batchUuid,
@@ -305,6 +316,7 @@ export async function createPurchaseEntry({
         movement.userUuid,
         movement.referenceUuid,
         nowIso(),
+        movement.unitCost,
       ],
     );
   });
@@ -464,7 +476,8 @@ export interface PurchaseEntryHistoryLine {
 export function purchaseEntriesQuery(branchUuid: string): { sql: string; parameters: string[] } {
   return {
     sql: `SELECT m.id AS id, m.created_at AS created_at, p.name AS product_name,
-                 b.batch_number AS batch_number, m.quantity AS quantity, b.unit_cost AS unit_cost,
+                 b.batch_number AS batch_number, m.quantity AS quantity,
+                 COALESCE(m.unit_cost, b.unit_cost) AS unit_cost,
                  p.base_unit AS base_unit
           FROM ${TABLES.INVENTORY_MOVEMENTS} m
           JOIN ${TABLES.BATCHES} b ON b.id = m.batch_uuid
@@ -483,7 +496,8 @@ export function mapPurchaseEntryRow(row: PurchaseEntryRow): PurchaseEntryHistory
     batchNumber: row.batch_number,
     quantity: row.quantity,
     unitCost: row.unit_cost,
-    total: multiplyMoney(row.unit_cost, row.quantity),
+    // unit_cost is a rate: round the product, never the rate itself.
+    total: roundMoney(row.unit_cost * row.quantity),
     baseUnit: toBaseUnit(row.base_unit),
   };
 }

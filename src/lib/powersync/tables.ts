@@ -7,6 +7,8 @@ export const TABLES = {
   INVENTORY_MOVEMENTS: 'inventory_movements',
   SALES: 'sales',
   SALE_ITEMS: 'sale_items',
+  SALE_PAYMENTS: 'sale_payments',
+  PAYMENT_METHODS: 'payment_methods',
   EXPIRY_ALERTS: 'expiry_alerts',
   CATEGORIES: 'categories',
   INVENTORY_AUDITS: 'inventory_audits',

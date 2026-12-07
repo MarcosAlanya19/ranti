@@ -36,6 +36,10 @@ const BASE_HOOK_RESULT = {
   stockRows: [],
   expiredRows: [],
   saleTimeRows: [],
+  marginRows: [],
+  expiredValue: 0,
+  paymentRows: [],
+  unreconciled: { rows: [], totalCount: 0 },
   isLoading: false,
   error: null,
   reload: vi.fn(),
@@ -179,6 +183,66 @@ describe('DashboardPage', () => {
 
     expect(await screen.findByRole('img', { name: 'Lotes vencidos por semana' })).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  it('shows profit, margin and losses as separate figures in the "Margen" view', async () => {
+    mockUseDashboard.mockReturnValue({
+      ...BASE_HOOK_RESULT,
+      view: 'margin',
+      expiredValue: 7,
+      marginRows: [
+        {
+          key: 'b1-2026-06-01',
+          branchName: 'Sede Centro',
+          weekStart: '2026-06-01',
+          revenue: 150,
+          uncostedRevenue: 50,
+          cost: 60,
+          grossProfit: 40,
+          marginPct: 40,
+          shrinkageCost: 5,
+        },
+      ],
+    });
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByRole('img', { name: 'Utilidad bruta por semana' })).toBeInTheDocument();
+    expect(screen.getAllByText('S/ 40.00')).toHaveLength(2);
+    expect(screen.getAllByText('40.0 %')).toHaveLength(2);
+    expect(screen.getAllByText('S/ 5.00')).toHaveLength(2);
+    expect(screen.getByText('S/ 7.00')).toBeInTheDocument();
+    expect(screen.getByText(/S\/ 50\.00 en ventas no tienen costo registrado/)).toBeInTheDocument();
+  });
+
+  it('shows payments by method and flags sales that do not add up in the "Pagos" view', async () => {
+    mockUseDashboard.mockReturnValue({
+      ...BASE_HOOK_RESULT,
+      view: 'payments',
+      paymentRows: [
+        { key: 'p1', branchName: 'Sede Centro', weekStart: '2026-06-01', methodName: 'Yape', amount: 30, salesCount: 4 },
+      ],
+      unreconciled: {
+        totalCount: 1,
+        rows: [
+          {
+            key: 's1',
+            saleUuid: '1a2b3c4d-0000-0000-0000-000000000000',
+            branchName: 'Sede Centro',
+            startedAt: '2026-06-01T15:00:00.000Z',
+            totalAmount: 10,
+            paidAmount: 0,
+          },
+        ],
+      },
+    });
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByRole('img', { name: 'Cobrado por método de pago' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Yape' })).toBeInTheDocument();
+    expect(screen.getByText('Ventas cuyos pagos no cuadran: 1')).toBeInTheDocument();
+    expect(screen.getByText('V-1A2B3C4D')).toBeInTheDocument();
   });
 
   it('renders the sale-time chart for the "Tiempo de venta" view', async () => {

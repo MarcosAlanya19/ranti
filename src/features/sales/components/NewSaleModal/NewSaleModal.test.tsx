@@ -44,6 +44,15 @@ function baseSale(overrides: Record<string, unknown> = {}) {
     confirmSale: vi.fn(),
     startNewSale: vi.fn(),
     discardSale: vi.fn(),
+    paymentMethods: [{ code: 'efectivo', name: 'Efectivo' }],
+    paymentMethod: 'efectivo',
+    setPaymentMethod: vi.fn(),
+    paymentSplits: [],
+    addPaymentSplit: vi.fn(),
+    updatePaymentSplit: vi.fn(),
+    removePaymentSplit: vi.fn(),
+    paymentRemainder: 0,
+    paymentError: null,
     ...overrides,
   };
 }
@@ -212,6 +221,21 @@ describe('NewSaleModal', () => {
     expect(confirmSale).toHaveBeenCalledTimes(1);
   });
 
+  it('blocks "Confirmar venta" while the divided payment does not add up', () => {
+    mockUseCategories.mockReturnValue({ categories: [] });
+    mockUsePosProducts.mockReturnValue({ products: [], isLoading: false });
+
+    renderModal({
+      cart: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2.5, quantity: 1 }],
+      total: 2.5,
+      paymentSplits: [{ id: 's1', method: 'yape', amount: '9' }],
+      paymentRemainder: null,
+      paymentError: 'Los montos superan el total de la venta.',
+    });
+
+    expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeDisabled();
+  });
+
   it('shows the sale ticket instead of the product/cart panels once the sale is done', () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({ products: [], isLoading: false });
@@ -224,6 +248,7 @@ describe('NewSaleModal', () => {
         total: 5,
         startedAt: '2026-07-11T10:00:00.000Z',
         finishedAt: '2026-07-11T10:00:20.000Z',
+        payments: [{ methodName: 'Efectivo', amount: 5 }],
       },
     });
 

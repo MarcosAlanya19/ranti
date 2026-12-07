@@ -32,6 +32,11 @@ export function SaleTicket({ ticket, onNewSale }: SaleTicketProps) {
         <Text as="p" variant="subheading">
           Total: {formatPEN(ticket.total)}
         </Text>
+        {ticket.payments.map((payment) => (
+          <Text key={payment.methodName} as="p" variant="body">
+            {payment.methodName}: {formatPEN(payment.amount)}
+          </Text>
+        ))}
         <Text as="p" variant="label" className="text-text-2">
           Registrada en {durationSeconds} s — {formatDateTime(ticket.finishedAt)}
         </Text>

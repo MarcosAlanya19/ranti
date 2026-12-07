@@ -6,6 +6,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   type TooltipValueType,
@@ -14,6 +15,8 @@ import {
 } from 'recharts';
 import {
   aggregateExpiredByWeek,
+  aggregatePaymentsByMethod,
+  aggregateProfitByWeek,
   aggregateSaleTimeByWeek,
   aggregateValorizadoByBranch,
   formatSeconds,
@@ -22,6 +25,8 @@ import { DASHBOARD_VIEW } from '@/features/dashboard/hooks';
 import type {
   DashboardView,
   ExpiredDisplayRow,
+  MarginDisplayRow,
+  PaymentDisplayRow,
   SaleTimeDisplayRow,
   StockDisplayRow,
 } from '@/features/dashboard/hooks';
@@ -138,6 +143,91 @@ function ExpiredChart({ rows }: ExpiredChartProps) {
   );
 }
 
+interface MarginChartProps {
+  rows: MarginDisplayRow[];
+}
+
+// The zero line is drawn explicitly: a week sold below cost hangs under it.
+function MarginChart({ rows }: MarginChartProps) {
+  const title = 'Utilidad bruta por semana';
+  const data = useMemo(() => aggregateProfitByWeek(rows), [rows]);
+
+  if (data.length === 0) {
+    return (
+      <ChartCard title={title}>
+        <Text variant="body" className="text-text-2">
+          Aún no hay utilidad que mostrar.
+        </Text>
+      </ChartCard>
+    );
+  }
+
+  return (
+    <ChartCard title={title}>
+      <div role="img" aria-label={title} className="h-64 w-full text-primary">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 4, right: 16, bottom: 4, left: 4 }}>
+            <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="weekStart" tickFormatter={formatDate} tick={AXIS_TICK_STYLE} />
+            <YAxis tickFormatter={(value: number) => formatPEN(value)} tick={AXIS_TICK_STYLE} width={92} />
+            <ReferenceLine y={0} stroke="var(--color-text-3)" />
+            <Tooltip
+              contentStyle={TOOLTIP_STYLE}
+              labelStyle={{ color: 'var(--color-text)' }}
+              itemStyle={{ color: 'var(--color-text)' }}
+              cursor={{ fill: 'var(--color-surface-2)' }}
+              labelFormatter={(value) => `Semana del ${formatDate(String(value))}`}
+              formatter={(value) => [formatPEN(Number(value ?? 0)), 'Utilidad bruta']}
+            />
+            <Bar dataKey="grossProfit" fill="currentColor" radius={[4, 4, 0, 0]} maxBarSize={48} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </ChartCard>
+  );
+}
+
+interface PaymentsChartProps {
+  rows: PaymentDisplayRow[];
+}
+
+function PaymentsChart({ rows }: PaymentsChartProps) {
+  const title = 'Cobrado por método de pago';
+  const data = useMemo(() => aggregatePaymentsByMethod(rows), [rows]);
+
+  if (data.length === 0) {
+    return (
+      <ChartCard title={title}>
+        <Text variant="body" className="text-text-2">
+          Se llenará con las próximas ventas.
+        </Text>
+      </ChartCard>
+    );
+  }
+
+  return (
+    <ChartCard title={title}>
+      <div role="img" aria-label={title} className="h-64 w-full text-primary">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 4 }}>
+            <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" horizontal={false} />
+            <XAxis type="number" tickFormatter={(value: number) => formatPEN(value)} tick={AXIS_TICK_STYLE} />
+            <YAxis type="category" dataKey="methodName" width={110} tick={AXIS_TICK_STYLE} />
+            <Tooltip
+              contentStyle={TOOLTIP_STYLE}
+              labelStyle={{ color: 'var(--color-text)' }}
+              itemStyle={{ color: 'var(--color-text)' }}
+              cursor={{ fill: 'var(--color-surface-2)' }}
+              formatter={(value) => [formatPEN(Number(value ?? 0)), 'Cobrado']}
+            />
+            <Bar dataKey="amount" fill="currentColor" radius={[0, 4, 4, 0]} maxBarSize={28} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </ChartCard>
+  );
+}
+
 interface SaleTimeChartProps {
   rows: SaleTimeDisplayRow[];
 }
@@ -216,12 +306,23 @@ interface DashboardChartsProps {
   stockRows: StockDisplayRow[];
   expiredRows: ExpiredDisplayRow[];
   saleTimeRows: SaleTimeDisplayRow[];
+  marginRows: MarginDisplayRow[];
+  paymentRows: PaymentDisplayRow[];
 }
 
 // Lazy-loaded from DashboardPage (see React.lazy + Suspense there) so
 // recharts stays out of the main/offline bundle for this online-only view.
-export default function DashboardCharts({ view, stockRows, expiredRows, saleTimeRows }: DashboardChartsProps) {
+export default function DashboardCharts({
+  view,
+  stockRows,
+  expiredRows,
+  saleTimeRows,
+  marginRows,
+  paymentRows,
+}: DashboardChartsProps) {
   if (view === DASHBOARD_VIEW.Stock) return <StockChart rows={stockRows} />;
   if (view === DASHBOARD_VIEW.Expired) return <ExpiredChart rows={expiredRows} />;
+  if (view === DASHBOARD_VIEW.Margin) return <MarginChart rows={marginRows} />;
+  if (view === DASHBOARD_VIEW.Payments) return <PaymentsChart rows={paymentRows} />;
   return <SaleTimeChart rows={saleTimeRows} />;
 }

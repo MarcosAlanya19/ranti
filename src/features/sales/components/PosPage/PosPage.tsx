@@ -45,7 +45,7 @@ const ITEM_COLUMNS = [
 // Sale meta (fecha/sede/duración/cajero) comes straight off the already-
 // loaded history row — only the item lines need their own reactive query.
 function SaleDetailBody({ sale }: { sale: SaleListItem }) {
-  const { items, isLoading } = useSaleDetail(sale.uuid);
+  const { items, payments, isLoading } = useSaleDetail(sale.uuid);
 
   return (
     <div className="flex flex-col gap-4">
@@ -68,6 +68,16 @@ function SaleDetailBody({ sale }: { sale: SaleListItem }) {
             <dd className="text-right">{sale.cashierName}</dd>
           </>
         )}
+        <dt className="text-text-2">Pago</dt>
+        <dd className="text-right tabular-nums">
+          {payments.length === 0
+            ? 'Sin registrar'
+            : payments.map((payment) => (
+                <div key={payment.uuid}>
+                  {payment.methodName}: {formatPEN(payment.amount)}
+                </div>
+              ))}
+        </dd>
       </dl>
 
       {isLoading ? (

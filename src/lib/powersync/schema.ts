@@ -67,6 +67,8 @@ const inventoryMovements = new Table(
     user_uuid: column.text,
     reference_uuid: column.text,
     created_at: column.text,
+    // Only on purchase entries: what that entry paid per unit (018_gross_margin.sql).
+    unit_cost: column.real,
   },
   { indexes: { batch: ['batch_uuid'], branch_created: ['branch_uuid', 'created_at'] } },
 );
@@ -91,9 +93,29 @@ const saleItems = new Table(
     unit_price: column.real,
     line_total: column.real,
     packaging_uuid: column.text,
+    // Cost snapshot at sale time, never recomputed (018_gross_margin.sql).
+    unit_cost: column.real,
   },
   { indexes: { sale: ['sale_uuid'] } },
 );
+
+// 1..N per sale: the money applied to it, by method (019_sale_payments.sql).
+const salePayments = new Table(
+  {
+    sale_uuid: column.text,
+    branch_uuid: column.text,
+    payment_method: column.text,
+    amount: column.real,
+  },
+  { indexes: { sale: ['sale_uuid'] } },
+);
+
+// Shared catalog, read-only from the client — mirrors `roles`.
+const paymentMethods = new Table({
+  code: column.text,
+  display_name: column.text,
+  sort_order: column.integer,
+});
 
 const expiryAlerts = new Table(
   {
@@ -186,6 +208,8 @@ export const AppSchema = new Schema({
   [TABLES.INVENTORY_MOVEMENTS]: inventoryMovements,
   [TABLES.SALES]: sales,
   [TABLES.SALE_ITEMS]: saleItems,
+  [TABLES.SALE_PAYMENTS]: salePayments,
+  [TABLES.PAYMENT_METHODS]: paymentMethods,
   [TABLES.EXPIRY_ALERTS]: expiryAlerts,
   [TABLES.CATEGORIES]: categories,
   [TABLES.INVENTORY_AUDITS]: inventoryAudits,

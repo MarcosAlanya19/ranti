@@ -9,6 +9,7 @@ import { Skeleton } from '@/shared/components/Skeleton';
 import { Button, IconButton, Text } from '@/shared/components/ui';
 import { LOW_STOCK_THRESHOLD } from '@/shared/constants';
 import { formatPEN, multiplyMoney } from '@/shared/money';
+import { PaymentPicker } from '../PaymentPicker';
 import { SaleTicket } from '../SaleTicket';
 import { ElapsedTimer } from './ElapsedTimer';
 
@@ -164,12 +165,14 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
               </div>
             </section>
 
-            <section className="flex max-h-[45vh] min-h-0 w-full flex-none flex-col gap-3 md:max-h-none md:w-[380px]">
+            {/* Phones scroll the whole panel (cart + payment) with the confirm button pinned;
+                from md up only the cart list scrolls. */}
+            <section className="flex max-h-[60vh] min-h-0 w-full flex-none flex-col gap-3 overflow-y-auto md:max-h-none md:w-[380px] md:overflow-visible">
               <Text as="h2" variant="subheading" className="flex-none">
                 Venta actual
               </Text>
 
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="flex-none md:min-h-0 md:flex-1 md:overflow-y-auto">
                 {sale.cart.length === 0 ? (
                   <EmptyState
                     icon={<CartIcon size={24} />}
@@ -241,10 +244,11 @@ export function NewSaleModal({ open, onClose, sale, branchUuid }: NewSaleModalPr
                   {formatPEN(sale.total)}
                 </Text>
               </div>
+              {sale.cart.length > 0 && <PaymentPicker sale={sale} />}
               <Button
                 fullWidth
-                className="flex-none"
-                disabled={sale.cart.length === 0}
+                className="sticky bottom-0 flex-none md:static"
+                disabled={sale.cart.length === 0 || sale.paymentError !== null}
                 isLoading={sale.status === SALE_STATUS.Saving}
                 onClick={() => void sale.confirmSale()}
               >

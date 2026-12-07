@@ -50,6 +50,7 @@ export function usePurchaseEntry() {
         branchUuid: profile.branchUuid,
         quantity: values.quantity,
         userUuid: profile.uuid,
+        unitCost: values.unitCost,
       });
 
       await repository.createPurchaseEntry({ batch, movement });
