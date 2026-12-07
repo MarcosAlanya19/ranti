@@ -26,7 +26,7 @@ vi.mock('./usePaymentMethods', () => {
   return { usePaymentMethods: () => methods };
 });
 vi.mock('@/features/auth/hooks', () => {
-  const profile = { uuid: 'user-1', branchUuid: 'branch-1' };
+  const profile = { uuid: 'user-1', branchUuid: 'branch-1', fullName: 'Ana Torres' };
   return { useAuth: () => ({ profile }) };
 });
 const notifyError = vi.fn();
@@ -60,6 +60,12 @@ describe('useSale', () => {
     expect(items.map((item) => [item.batchUuid, item.quantity, item.unitCost])).toEqual([
       ['soon', 2, 1],
       ['late', 3, 1.5],
+    ]);
+    // The voucher names the same batches that were discounted.
+    expect(result.current.ticket?.cashierName).toBe('Ana Torres');
+    expect(result.current.ticket?.items[0].picks.map((pick) => [pick.batch.batchNumber, pick.quantity])).toEqual([
+      ['L1', 2],
+      ['L2', 3],
     ]);
   });
 

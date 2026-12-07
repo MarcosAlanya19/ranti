@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isAdmin } from '@/features/auth/domain';
-import { useAuth } from '@/features/auth/hooks';
+import { useAuth, useBranchName } from '@/features/auth/hooks';
 import { saleReference } from '@/features/sales/domain';
 import { useSale, useSaleDetail, useSalesHistory } from '@/features/sales/hooks';
 import type { SaleItemDetail, SaleListItem } from '@/features/sales/repository';
@@ -107,6 +107,7 @@ function SaleDetailBody({ sale }: { sale: SaleListItem }) {
 
 export function PosPage() {
   const { profile } = useAuth();
+  const branchName = useBranchName(profile?.branchUuid);
   const sale = useSale();
   const { sales, isLoading, page, setPage, pageCount, totalCount } = useSalesHistory();
   const [modalOpen, setModalOpen] = useState(false);
@@ -194,6 +195,7 @@ export function PosPage() {
         onClose={closeModal}
         sale={sale}
         branchUuid={profile?.branchUuid ?? ''}
+        branchName={branchName}
       />
 
       <Drawer

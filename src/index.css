@@ -22,48 +22,63 @@
      component built with bg-surface/text-text/etc. gets dark mode for free,
      with no dark: variants needed anywhere. */
   --color-primary: #1a1a1a;
-  --color-primary-hover: #000000;
-  --color-primary-tint: #f4f4f4;
+  --color-primary-hover: #3d3d42;
+  --color-primary-tint: #dcdde4;
   /* Text/icon color on primary-filled surfaces — primary is ink here, so this
      is white; it flips to ink under [data-theme="dark"] where primary inverts
      to a light tone. Registering it under --color-* makes text-on-primary /
      bg-on-primary resolve as Tailwind utilities. */
   --color-on-primary: #ffffff;
+  /* Same idea for danger-filled buttons and counters. */
+  --color-on-danger: #ffffff;
 
-  --color-page: #fafafa;
+  /* Three layers that must be told apart at a glance: the page, what rests on it
+     (cards, tables, dialogs) and what is set apart inside (table headers, hover).
+     A card that is white on an almost white page reads as no card at all. */
+  --color-page: #eef0f3;
   --color-surface: #ffffff;
-  --color-surface-2: #f4f4f4;
-  --color-border: #ececec;
-  --color-border-strong: #dcdcdc;
+  --color-surface-2: #e7e9ee;
+  --color-border: #d5d8df;
+  --color-border-strong: #b9bdc7;
 
-  /* Chrome layer (sidebar + topbar): a charcoal surface that anchors navigation
-     against the light content area. Kept as its own token family so the chrome
-     never inherits content surfaces; nav-active is the selected-item fill. */
-  --color-nav: #1c1c1f;
-  --color-nav-2: #26262a;
-  --color-nav-border: #303036;
-  --color-nav-text: #f2f2f4;
-  --color-nav-text-2: #9d9da8;
-  --color-nav-active: #313138;
+  /* Where the user types. Its border is the only thing that says "write here", so it
+     needs 3:1 against the surface (WCAG 1.4.11), unlike the decorative borders above.
+     src/shared/theme/contrast.test.ts checks every pair, in both themes. */
+  --color-field: #ffffff;
+  --color-field-border: #858a96;
 
-  /* text-3 stays at #767676 (≥4.5:1 against --color-surface) — do not go
-     lighter, it fails WCAG AA for the small labels it's used on (e.g. the
-     header's current-section label). */
+  --color-backdrop: rgb(15 17 23 / 0.5);
+
+  /* Chrome layer (sidebar + topbar). Its own token family, so it can be told apart from
+     the content without following it; nav-active is the selected-item fill. White here,
+     resting on the gray page; the status colors are the readable ones for each theme. */
+  --color-nav: #ffffff;
+  --color-nav-2: #ffffff;
+  --color-nav-border: #d5d8df;
+  --color-nav-text: #1a1a1a;
+  --color-nav-text-2: #484b54;
+  --color-nav-active: #e7e9ee;
+  --color-nav-success: #166534;
+  --color-nav-warning: #92400e;
+  --color-nav-danger: #b91c1c;
+
+  /* text-3 must pass 4.5:1 on page and surface-2 too, not only on white: do not go
+     lighter. */
   --color-text: #1a1a1a;
-  --color-text-2: #595959;
-  --color-text-3: #767676;
+  --color-text-2: #484b54;
+  --color-text-3: #5d616c;
 
   --color-success: #16a34a;
   --color-warning: #d97706;
-  --color-danger: #dc2626;
+  --color-danger: #c81e1e;
 
   /* Text-on-tint variants. --color-success (3.29:1) and --color-warning
      (3.31:1) fail WCAG AA for the 12px labels inside 10%-tinted badges; these
      hit 5.00:1 and 4.82:1. Use them for badge/label TEXT, and the plain
      tokens above for dots, bars, and icons (graphics need only 3:1).
-     --color-danger already passes at 5.20:1, so it has no -strong variant. */
-  --color-success-strong: #15803d;
-  --color-warning-strong: #b45309;
+     --color-danger already passes, so it has no -strong variant. */
+  --color-success-strong: #166534;
+  --color-warning-strong: #92400e;
 
   /* Menu/backdrop entrance animations. Keyframes defined below; pair each with
      motion-reduce:animate-none at the call site so reduced-motion users opt out. */
@@ -115,6 +130,47 @@
   }
 }
 
+/* Tells the browser which theme it is, for everything it draws by itself: the open list
+   of a <select>, the date picker, scrollbars, checkboxes. Without it they stay white in
+   the dark theme, with our light text on top. */
+:root {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-page);
+    color: var(--color-text);
+  }
+
+  option {
+    background-color: var(--color-field);
+    color: var(--color-text);
+  }
+
+  /* Tailwind leaves the arrow on buttons. The hand says "this can be clicked". */
+  button:not(:disabled),
+  [role='button'],
+  select:not(:disabled),
+  label:has(input[type='checkbox'], input[type='radio']),
+  input[type='checkbox'],
+  input[type='radio'] {
+    cursor: pointer;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+    accent-color: var(--color-primary);
+  }
+}
+
 /* Dark theme — toggled by setting data-theme="dark" on <html>. Overrides the
    same custom properties registered above; no separate dark: utilities
    needed since every semantic color utility resolves through these vars. */
@@ -137,15 +193,22 @@
   --color-primary-950: #f7f7f7;
 
   --color-primary: #f5f5f5;
-  --color-primary-hover: #ffffff;
-  --color-primary-tint: #26262a;
+  --color-primary-hover: #d0d0d6;
+  --color-primary-tint: #41414c;
   --color-on-primary: #1a1a1a;
+  --color-on-danger: #1a1a1a;
 
   --color-page: #0d0d0f;
-  --color-surface: #17171a;
-  --color-surface-2: #212126;
-  --color-border: #2a2a30;
-  --color-border-strong: #3a3a42;
+  --color-surface: #1a1a1e;
+  --color-surface-2: #2a2a31;
+  --color-border: #38383f;
+  --color-border-strong: #50505b;
+
+  /* Darker than the surface, so a field reads as a hole to write in. */
+  --color-field: #0f0f12;
+  --color-field-border: #777784;
+
+  --color-backdrop: rgb(0 0 0 / 0.65);
 
   /* Chrome in dark mode sits slightly darker than content so the sidebar still
      reads as a separate layer instead of merging with the page. */
@@ -155,10 +218,13 @@
   --color-nav-text: #f2f2f4;
   --color-nav-text-2: #9d9da8;
   --color-nav-active: #2b2b32;
+  --color-nav-success: #4ade80;
+  --color-nav-warning: #fbbf24;
+  --color-nav-danger: #fb8585;
 
   --color-text: #f5f5f5;
-  --color-text-2: #a2a2ab;
-  --color-text-3: #8a8a94;
+  --color-text-2: #b9b9c3;
+  --color-text-3: #a0a0ab;
 
   --color-success: #4ade80;
   --color-warning: #fbbf24;

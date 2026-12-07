@@ -10,9 +10,9 @@ import { ROUTES } from '@/shared/constants';
 import { daysRemainingLabel, lowStockLabel, lowStockSeverity } from './alertLabels';
 
 const SEVERITY_CLASSES: Record<AlertSeverity, string> = {
-  [ALERT_SEVERITY.Danger]: 'bg-danger/15 text-danger',
-  [ALERT_SEVERITY.Warning]: 'bg-warning/15 text-warning',
-  [ALERT_SEVERITY.Success]: 'bg-success/15 text-success',
+  [ALERT_SEVERITY.Danger]: 'bg-nav-danger/15 text-nav-danger',
+  [ALERT_SEVERITY.Warning]: 'bg-nav-warning/15 text-nav-warning',
+  [ALERT_SEVERITY.Success]: 'bg-nav-success/15 text-nav-success',
   [ALERT_SEVERITY.None]: 'bg-nav-active text-nav-text-2',
 };
 

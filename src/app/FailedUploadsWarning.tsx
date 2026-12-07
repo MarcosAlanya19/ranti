@@ -20,7 +20,7 @@ export function FailedUploadsWarning() {
   return (
     <Link
       to={ROUTES.FAILED_UPLOADS}
-      className="flex h-9 flex-none items-center gap-1 rounded-md px-2 text-danger hover:bg-nav-active"
+      className="flex h-9 flex-none items-center gap-1 rounded-md px-2 text-nav-danger hover:bg-nav-active"
       title={label}
       aria-label={label}
     >

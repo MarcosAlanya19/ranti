@@ -60,7 +60,7 @@ function baseSale(overrides: Record<string, unknown> = {}) {
 
 function renderModal(saleOverrides: Record<string, unknown> = {}) {
   return render(
-    <NewSaleModal open onClose={vi.fn()} sale={baseSale(saleOverrides) as never} branchUuid="branch-1" />,
+    <NewSaleModal open onClose={vi.fn()} sale={baseSale(saleOverrides) as never} branchUuid="branch-1" branchName="Sede Huanta" />,
   );
 }
 
@@ -399,7 +399,7 @@ describe('NewSaleModal', () => {
     expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeDisabled();
   });
 
-  it('shows the sale ticket instead of the product/cart panels once the sale is done', () => {
+  it('replaces the full screen with a small voucher dialog once the sale is done', () => {
     mockUseCategories.mockReturnValue({ categories: [] });
     mockUsePosProducts.mockReturnValue({ products: [], isLoading: false });
 
@@ -407,7 +407,8 @@ describe('NewSaleModal', () => {
       status: SALE_STATUS.Done,
       ticket: {
         saleUuid: 'sale-1',
-        items: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2.5, quantity: 2 }],
+        cashierName: 'Ana Torres',
+        items: [{ productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2.5, quantity: 2, picks: [] }],
         total: 5,
         startedAt: '2026-07-11T10:00:00.000Z',
         finishedAt: '2026-07-11T10:00:20.000Z',
@@ -415,7 +416,8 @@ describe('NewSaleModal', () => {
       },
     });
 
-    expect(screen.getByText('Venta registrada')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Venta registrada' }).className).toContain('max-w-sm');
+    expect(screen.getByText('Sede Huanta')).toBeInTheDocument();
     expect(screen.queryByText('Venta actual')).not.toBeInTheDocument();
   });
 });

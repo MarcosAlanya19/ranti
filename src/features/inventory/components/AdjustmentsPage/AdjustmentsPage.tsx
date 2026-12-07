@@ -18,7 +18,7 @@ const TYPE_LABEL: Record<AdjustmentHistoryLine['movementType'], string> = {
 
 // Component-layer mapping (repository stays label/color-free, see DESIGN_NOTES.md).
 const TYPE_BADGE_CLASSES: Record<AdjustmentHistoryLine['movementType'], string> = {
-  [MOVEMENT_TYPES.Adjustment]: 'bg-warning/10 text-warning',
+  [MOVEMENT_TYPES.Adjustment]: 'bg-warning/10 text-warning-strong',
   [MOVEMENT_TYPES.Shrinkage]: 'bg-danger/10 text-danger',
 };
 
@@ -63,7 +63,7 @@ export function AdjustmentsPage() {
               key: 'quantity',
               header: 'Cantidad',
               render: (entry) => (
-                <span className={`font-medium ${entry.quantity < 0 ? 'text-danger' : 'text-success'}`}>
+                <span className={`font-medium ${entry.quantity < 0 ? 'text-danger' : 'text-success-strong'}`}>
                   {formatSignedQuantity(entry.quantity, entry.baseUnit)}
                 </span>
               ),

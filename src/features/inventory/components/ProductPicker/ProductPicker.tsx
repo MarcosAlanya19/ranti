@@ -42,7 +42,7 @@ export function ProductPicker({ selectedProduct, onSelect, onClear }: ProductPic
         <Text as="p" variant="label">
           Producto
         </Text>
-        <div className="flex items-center justify-between gap-2 rounded-md border border-primary-600 bg-primary-tint px-3 py-2">
+        <div className="flex items-center justify-between gap-2 rounded-md border border-primary bg-primary-tint px-3 py-2">
           <div className="min-w-0">
             <Text as="p" variant="body" className="font-medium text-text">
               {selectedProduct.name}
@@ -83,7 +83,7 @@ export function ProductPicker({ selectedProduct, onSelect, onClear }: ProductPic
           <Text as="p" variant="label" role="status">
             Haz clic en el producto para elegirlo.
           </Text>
-          <ul className="divide-y divide-border rounded-md border border-border">
+          <ul className="divide-y divide-border rounded-md border border-border-strong">
             {products.map((product) => (
               <li key={product.uuid}>
                 <Button

@@ -11,6 +11,7 @@ const mockUseSaleDetail = vi.fn();
 
 vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => mockUseAuth(),
+  useBranchName: () => 'Sede Central',
 }));
 
 vi.mock('@/features/sales/hooks', () => ({

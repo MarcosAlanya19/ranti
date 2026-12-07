@@ -93,7 +93,7 @@ function StockChart({ rows }: StockChartProps) {
               labelStyle={{ color: 'var(--color-text)' }}
               formatter={(value) => [formatPEN(toRoundedNumber(value)), 'Valorizado']}
             />
-            <Bar dataKey="valorizado" fill="currentColor" radius={[0, 4, 4, 0]} />
+            <Bar maxBarSize={56} dataKey="valorizado" fill="currentColor" radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -135,7 +135,7 @@ function ExpiredChart({ rows }: ExpiredChartProps) {
               labelFormatter={(value) => formatDate(String(value))}
               formatter={(value) => [toRoundedNumber(value), 'Lotes vencidos']}
             />
-            <Bar dataKey="expiredBatches" fill="currentColor" radius={[4, 4, 0, 0]} />
+            <Bar maxBarSize={56} dataKey="expiredBatches" fill="currentColor" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

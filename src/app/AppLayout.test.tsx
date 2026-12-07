@@ -193,6 +193,18 @@ describe('AppLayout', () => {
     expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
   });
 
+  it('keeps the sidebar open on desktop when a menu is closed by clicking outside', async () => {
+    const { container } = renderLayout();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+    expect(screen.getByText('No hay alertas pendientes')).toBeInTheDocument();
+
+    await user.click(container.querySelector('.fixed.inset-0')!);
+
+    expect(screen.queryByText('No hay alertas pendientes')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: NAV.sales })).toBeInTheDocument();
+  });
+
   it('keeps the sidebar open after navigating on desktop', async () => {
     renderLayout();
     const user = userEvent.setup();

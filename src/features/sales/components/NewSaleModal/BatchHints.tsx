@@ -4,7 +4,8 @@ import type { AlertSeverity } from '@/features/alerts/domain';
 import type { BatchPick, CartLine } from '@/features/sales/domain';
 import type { PosProduct } from '@/features/sales/repository';
 import { daysUntil, formatDate, todayIsoDate } from '@/shared/datetime';
-import { BASE_UNITS, formatQuantity } from '@/shared/units';
+import { formatQuantity } from '@/shared/units';
+import { pickQuantity } from '../pickQuantity';
 
 // Same thresholds as the Stock semáforo: red up to 30 days, amber up to 60.
 const SEVERITY_CLASSES: Record<AlertSeverity, string> = {
@@ -39,13 +40,6 @@ export function NextBatchHint({ product }: { product: PosProduct }) {
       </span>
     </p>
   );
-}
-
-// Counted as it is sold when the batch covers whole boxes, in base units otherwise.
-function pickQuantity(quantity: number, line: CartLine): string {
-  const packages = line.packaging ? quantity / line.packaging.factor : 0;
-  if (line.packaging && Number.isInteger(packages)) return `${packages} × ${line.packaging.label}`;
-  return formatQuantity(quantity, line.baseUnit ?? BASE_UNITS.Unidad);
 }
 
 // What to take from each batch for one cart line: exactly what the sale will discount.

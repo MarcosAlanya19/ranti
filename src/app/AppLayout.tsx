@@ -223,7 +223,8 @@ export function AppLayout() {
   function closeMenus() {
     setAvatarOpen(false);
     setBellOpen(false);
-    setSidebarOpen(false);
+    // On desktop the sidebar is part of the page, not a menu over it.
+    closeSidebarOnMobile();
   }
 
   function closeSidebarOnMobile() {
@@ -256,7 +257,7 @@ export function AppLayout() {
       )}
       {showBackdrop && (
         <div
-          className={`fixed inset-0 z-20 ${sidebarOpen ? 'animate-backdrop-in bg-slate-900/30 motion-reduce:animate-none' : ''}`}
+          className={`fixed inset-0 z-20 ${overlaySidebarOpen ? 'animate-backdrop-in bg-backdrop/50 motion-reduce:animate-none' : ''}`}
           onClick={closeMenus}
         />
       )}
@@ -300,7 +301,7 @@ export function AppLayout() {
               >
                 <BellIcon />
                 {bellCount > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white">
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-on-danger">
                     {bellCount}
                   </span>
                 )}

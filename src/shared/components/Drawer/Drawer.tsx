@@ -51,7 +51,7 @@ export function Drawer({ open, onClose, title, children, footer, size = 'sm' }: 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
-        className="absolute inset-0 animate-backdrop-in bg-slate-900/40 motion-reduce:animate-none"
+        className="absolute inset-0 animate-backdrop-in bg-backdrop motion-reduce:animate-none"
         onClick={onClose}
       />
       <div
@@ -60,7 +60,7 @@ export function Drawer({ open, onClose, title, children, footer, size = 'sm' }: 
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative z-10 flex h-full flex-col bg-surface shadow-lg animate-drawer-in motion-reduce:animate-none focus:outline-none ${SIZE_CLASSES[size]}`}
+        className={`relative z-10 flex h-full flex-col border-l border-border bg-surface shadow-lg animate-drawer-in motion-reduce:animate-none focus:outline-none ${SIZE_CLASSES[size]}`}
       >
         <div className="flex flex-none items-center justify-between gap-3 border-b border-border p-4">
           <Text as="h2" id={titleId} variant="subheading">

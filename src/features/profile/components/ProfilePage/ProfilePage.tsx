@@ -87,7 +87,7 @@ export function ProfilePage() {
   return (
     <PageLayout title="Mi perfil" description="Gestioná tus datos de acceso y tu información personal.">
       <div className="flex flex-col gap-6">
-        <section className="rounded-lg border border-border p-5">
+        <section className="rounded-xl border border-border bg-surface p-5 shadow-sm">
           <Text as="h2" variant="subheading">
             Datos personales
           </Text>
@@ -134,7 +134,7 @@ export function ProfilePage() {
           </Text>
         </section>
 
-        <section className="rounded-lg border border-border p-5">
+        <section className="rounded-xl border border-border bg-surface p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <Text as="h2" variant="subheading">
@@ -154,7 +154,7 @@ export function ProfilePage() {
           </div>
         </section>
 
-        <section className="rounded-lg border border-border p-5">
+        <section className="rounded-xl border border-border bg-surface p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Text as="h2" variant="subheading">
               Contraseña

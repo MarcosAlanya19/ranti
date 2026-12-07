@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import type { InputHTMLAttributes } from 'react';
+import { FIELD_CLASSES } from '@/shared/components/fieldClasses';
 
 type InputProps = InputHTMLAttributes<HTMLInputElement>;
 
@@ -12,8 +13,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   ref,
 ) {
   const classes = [
-    'w-full rounded-md border border-border px-3 py-2 text-text',
-    'focus:border-primary-600 focus:outline-none',
+    'w-full px-3',
+    FIELD_CLASSES,
     className ?? '',
   ]
     .filter(Boolean)

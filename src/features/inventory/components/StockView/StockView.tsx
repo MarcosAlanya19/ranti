@@ -17,8 +17,8 @@ import { formatQuantity } from '@/shared/units';
 // Component-layer mapping (domain/alerts severity stays color-free, see DESIGN_NOTES.md).
 const SEVERITY_BADGE_CLASSES: Record<AlertSeverity, string> = {
   [ALERT_SEVERITY.Danger]: 'bg-danger/10 text-danger',
-  [ALERT_SEVERITY.Warning]: 'bg-warning/10 text-warning',
-  [ALERT_SEVERITY.Success]: 'bg-success/10 text-success',
+  [ALERT_SEVERITY.Warning]: 'bg-warning/10 text-warning-strong',
+  [ALERT_SEVERITY.Success]: 'bg-success/10 text-success-strong',
   [ALERT_SEVERITY.None]: 'bg-surface-2 text-text-2',
 };
 

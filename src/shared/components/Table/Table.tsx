@@ -54,7 +54,7 @@ export function Table<T>({
 }: TableProps<T>) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-border bg-surface overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
         <div className="flex justify-center px-6 py-12 text-sm text-text-2">{emptyMessage}</div>
       </div>
     );
@@ -68,7 +68,7 @@ export function Table<T>({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
+    <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
@@ -97,21 +97,23 @@ export function Table<T>({
           <tbody>
             {rows.map((row, index) => {
               const isLastRow = index === rows.length - 1;
+              const customClassName = resolveClassName(rowClassName, row);
               return (
                 <tr
                   key={getRowKey(row)}
                   className={joinClasses(
                     !isLastRow && 'border-b border-border',
                     // Zebra banding is a reading aid, not decoration: these rows
-                    // can run past 1500px, and a 1px #ececec border alone is not
+                    // can run past 1500px, and a 1px border alone is not
                     // enough to carry the eye from a name to its far-right
                     // numbers. hover is forced (`!`) because Tailwind's variant
                     // emission order isn't guaranteed to put it after `even:`.
-                    'even:bg-surface-2/40',
+                    // A row with its own background (an urgent batch) keeps it.
+                    !customClassName.includes('bg-') && 'even:bg-surface-2/40',
                     'transition-colors hover:bg-surface-2!',
                     onRowClick &&
                       'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                    resolveClassName(rowClassName, row),
+                    customClassName,
                   )}
                   {...(onRowClick
                     ? {

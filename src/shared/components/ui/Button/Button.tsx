@@ -13,9 +13,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'bg-primary-600 text-on-primary hover:bg-primary-700',
-  secondary: 'bg-surface text-primary-700 border border-primary-300 hover:bg-primary-50',
-  danger: 'bg-danger text-white hover:brightness-110',
+  primary: 'bg-primary text-on-primary hover:bg-primary-hover',
+  secondary: 'bg-surface text-text border border-border-strong hover:bg-surface-2',
+  danger: 'bg-danger text-on-danger hover:brightness-110',
   ghost: 'bg-transparent text-text-2 hover:bg-surface-2',
   // Matches the sidebar's active-nav-item look (AppLayout.tsx) — used for
   // toggle/chip controls that need a "selected" resting state, not just hover.

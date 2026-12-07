@@ -21,16 +21,22 @@ import {
   splitExpired,
   updateQuantity,
 } from '../domain';
-import type { CartLine, PaymentError, PaymentSplit, SaleMovementInput } from '../domain';
+import type { BatchPick, CartLine, PaymentError, PaymentSplit, SaleMovementInput } from '../domain';
 import * as repository from '../repository';
 import type { AvailableBatch, CreateSaleItemInput } from '../repository';
 import { usePaymentMethods } from './usePaymentMethods';
 
 export type NewCartLine = Omit<CartLine, 'quantity'>;
 
+export interface SaleTicketItem extends CartLine {
+  // The batches it came from, as they were discounted.
+  picks: BatchPick[];
+}
+
 export interface SaleTicketData {
   saleUuid: string;
-  items: CartLine[];
+  cashierName: string;
+  items: SaleTicketItem[];
   total: number;
   startedAt: string;
   finishedAt: string;
@@ -225,7 +231,8 @@ export function useSale() {
 
       setTicket({
         saleUuid,
-        items: cart,
+        cashierName: profile.fullName,
+        items: cart.map((line, index) => ({ ...line, picks: picksByLine[index] })),
         total,
         startedAt,
         finishedAt,

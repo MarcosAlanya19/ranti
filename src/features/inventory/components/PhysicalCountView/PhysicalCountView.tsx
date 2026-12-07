@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { physicalCountLineSchema } from '@/features/inventory/domain';
 import { PHYSICAL_COUNT_STATUS, usePhysicalCount } from '@/features/inventory/hooks';
 import type { BatchStockLine } from '@/features/inventory/repository';
+import { Input } from '@/shared/components/Input';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { Table } from '@/shared/components/Table';
 import { Button, Text } from '@/shared/components/ui';
@@ -154,14 +155,15 @@ export function PhysicalCountView({ onSaved }: PhysicalCountViewProps) {
                       header: 'Cantidad contada',
                       render: (batch: BatchStockLine) => (
                         <div className="flex flex-col items-start gap-1">
-                          <input
-                            type="number"
-                            min="0"
-                            aria-label={`Cantidad contada de ${batch.productName} (${batch.batchNumber})`}
-                            defaultValue={countedByBatch[batch.batchUuid] ?? ''}
-                            onChange={(event) => handleCountedChange(batch.batchUuid, event.target.value)}
-                            className="w-24 rounded-md border border-border px-2 py-1"
-                          />
+                          <div className="w-28">
+                            <Input
+                              type="number"
+                              min="0"
+                              aria-label={`Cantidad contada de ${batch.productName} (${batch.batchNumber})`}
+                              defaultValue={countedByBatch[batch.batchUuid] ?? ''}
+                              onChange={(event) => handleCountedChange(batch.batchUuid, event.target.value)}
+                            />
+                          </div>
                           {lineErrors[batch.batchUuid] && (
                             <Text as="p" variant="error">
                               {lineErrors[batch.batchUuid]}

@@ -10,8 +10,8 @@ export function SyncStatus() {
   if (!status.connected) {
     return (
       <div className="flex items-center gap-2">
-        <span className={`${DOT_CLASSES} bg-warning`} />
-        <Text as="span" variant="label" className="text-warning">
+        <span className={`${DOT_CLASSES} bg-nav-warning`} />
+        <Text as="span" variant="label" className="text-nav-warning!">
           Sin conexión · local
         </Text>
       </div>
@@ -40,8 +40,8 @@ export function SyncStatus() {
           : undefined
       }
     >
-      <span className={`${DOT_CLASSES} bg-success`} />
-      <Text as="span" variant="label" className="text-success!">
+      <span className={`${DOT_CLASSES} bg-nav-success`} />
+      <Text as="span" variant="label" className="text-nav-success!">
         Sincronizado
       </Text>
     </div>

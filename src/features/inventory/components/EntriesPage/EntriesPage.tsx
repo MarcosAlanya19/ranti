@@ -41,7 +41,7 @@ export function EntriesPage() {
               key: 'quantity',
               header: 'Cantidad',
               render: (entry) => (
-                <span className="font-medium text-success">
+                <span className="font-medium text-success-strong">
                   {formatSignedQuantity(entry.quantity, entry.baseUnit)}
                 </span>
               ),

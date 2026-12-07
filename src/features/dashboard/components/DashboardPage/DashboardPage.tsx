@@ -112,7 +112,7 @@ type KpiTone = 'primary' | 'warning' | 'neutral';
 
 const KPI_TONE_CLASSES: Record<KpiTone, { iconBg: string; iconFg: string; value: string }> = {
   primary: { iconBg: 'bg-primary-tint', iconFg: 'text-primary', value: 'text-text' },
-  warning: { iconBg: 'bg-warning/10', iconFg: 'text-warning', value: 'text-warning' },
+  warning: { iconBg: 'bg-warning/10', iconFg: 'text-warning', value: 'text-warning-strong' },
   neutral: { iconBg: 'bg-surface-2', iconFg: 'text-text-2', value: 'text-text' },
 };
 
