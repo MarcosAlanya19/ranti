@@ -75,14 +75,19 @@ Con el **administrador**, en `Sede Prueba`.
 |---|---|---|
 | 30 | **Ajustes:** registra una merma de 10 del lote `B1` | El stock baja a 50 |
 | 31 | **Productos > Stock bajo** | `Prueba 500 mg` no aparece: 50 es más que 30 |
-| 32 | En **Precios por sede**, pon stock mínimo 60 en esta sede | Ahora sí aparece |
+| 32 | En **Precios por sede**, pon stock mínimo 60 en esta sede | Ahora sí aparece, y la campana lo muestra en **Por reponer** |
 | 33 | **Auditoría > Nueva auditoría > Empezar conteo** | No muestra el stock del sistema. `A1` está agotado y no sale en la lista |
 | 34 | Cuenta 48 en `B1` y compara | Diferencia de −2; 0 % por líneas y 96 % por cantidad |
 | 35 | Guarda | Queda "1 de 1" en la lista |
 | 36 | **Kardex** del producto | Están las compras, ventas y la merma, y suman 50 |
 
-Para probar las alertas, crea una entrada de un lote que venza en menos de 90 días. La
-alerta aparece al día siguiente, porque se generan de madrugada.
+La campana avisa al instante cuando un producto llega a su stock mínimo o se agota, y
+deja de avisar al reponerlo. La primera vez que cada persona entra en el día a una sede, una
+ventana muestra lo que hay por reponer y por vencer; si no hay nada, no aparece.
+
+Para probar las alertas de vencimiento, crea una entrada de un lote que venza en 20 días. En
+**Stock** sale al instante como «Pendiente», y en la campana. Al marcarla como atendida deja
+de avisar hasta la siguiente etapa: 60 días, 30 días y al vencer.
 
 ## G. Reportes
 

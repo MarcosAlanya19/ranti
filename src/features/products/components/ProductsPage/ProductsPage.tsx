@@ -24,7 +24,7 @@ import { Table } from '@/shared/components/Table';
 import { Button, IconButton } from '@/shared/components/ui';
 import { isLowStock, PRODUCT_TYPES } from '@/shared/constants';
 import { formatPEN } from '@/shared/money';
-import { BASE_UNITS, quantityUnitLabel } from '@/shared/units';
+import { BASE_UNITS, formatQuantity, quantityUnitLabel } from '@/shared/units';
 import { BranchPricesPanel } from '../BranchPrices';
 import { ProductPanel } from '../ProductForm';
 
@@ -326,6 +326,11 @@ export function ProductsPage() {
                     <span className="text-xs font-normal text-text-3">
                       {quantityUnitLabel(product.stock, product.baseUnit)}
                     </span>
+                    {product.expiredStock > 0 && (
+                      <span className="block text-xs font-normal text-danger">
+                        + {formatQuantity(product.expiredStock, product.baseUnit)} por retirar (vencido)
+                      </span>
+                    )}
                   </>
                 ) : (
                   <span className="text-xs text-text-3">No se maneja en esta sede</span>

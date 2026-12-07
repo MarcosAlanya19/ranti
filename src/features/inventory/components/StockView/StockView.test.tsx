@@ -51,7 +51,7 @@ const HEALTHY_ROW = {
   ...DANGER_ROW,
   batch_uuid: 'b3',
   product_name: 'Amoxicilina',
-  expiry_date: '2026-09-29',
+  expiry_date: '2026-11-29',
   alert_uuid: null,
   alert_acknowledged: null,
 };
@@ -114,14 +114,15 @@ describe('StockView', () => {
 
     expect(screen.getByText('9 días').className).toContain('text-danger');
     expect(screen.getByText('45 días').className).toContain('text-warning');
-    expect(screen.getByText('80 días').className).toContain('text-success');
+    expect(screen.getByText('141 días').className).toContain('text-text-2');
   });
 
   it('shows zero/negative stock distinctly', () => {
     mockUseQuery.mockReturnValue({ data: [ZERO_STOCK_ROW], isLoading: false });
 
-    renderView();
+    renderView('/stock?estado=todos');
 
+    expect(screen.getByText('Sin stock')).toBeInTheDocument();
     expect(screen.getByText('0 unidades').className).toContain('text-danger');
   });
 
@@ -141,12 +142,44 @@ describe('StockView', () => {
     expect(screen.getByText('Atendida')).toBeInTheDocument();
   });
 
-  it('shows a dash in the Alerta column for a batch with no alert row', () => {
+  it('shows a dash in the Alerta column for a batch that is far from expiring', () => {
     mockUseQuery.mockReturnValue({ data: [HEALTHY_ROW], isLoading: false });
 
     renderView('/stock?estado=todos');
 
     expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it('alerts a batch registered a moment ago, before the server has its alert', () => {
+    const fresh = { alert_uuid: null, alert_acknowledged: null };
+    const rows = [
+      ['e0', '2026-07-10'],
+      ['e30', '2026-08-10'],
+      ['e60', '2026-09-09'],
+      ['e90', '2026-10-09'],
+      ['e91', '2026-10-10'],
+    ].map(([id, expiry]) => ({ ...DANGER_ROW, ...fresh, batch_uuid: id, expiry_date: expiry }));
+    mockUseQuery.mockReturnValue({ data: rows, isLoading: false });
+
+    renderView();
+
+    expect(screen.getAllByText('Pendiente')).toHaveLength(4);
+    for (const label of ['Ya venció: retíralo', 'Faltan 30 días o menos', 'Faltan 60 días o menos', 'Faltan 90 días o menos']) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('button', { name: /^Marcar atendida/ })).not.toBeInTheDocument();
+  });
+
+  it('says when an attended alert will open again', () => {
+    mockUseQuery.mockReturnValue({
+      data: [ACKNOWLEDGED_ROW, { ...ACKNOWLEDGED_ROW, batch_uuid: 'b6', expiry_date: '2026-08-25' }],
+      isLoading: false,
+    });
+
+    renderView();
+
+    expect(screen.getByText('Avisará otra vez al vencer')).toBeInTheDocument();
+    expect(screen.getByText('Avisará otra vez a los 30 días')).toBeInTheDocument();
   });
 
   it('shows "Marcar atendida" only for a batch with a pending alert', () => {

@@ -1,13 +1,14 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { ALERT_SEVERITY, alertSeverity } from '@/features/alerts/domain';
-import type { AlertSeverity } from '@/features/alerts/domain';
 import { usePendingAlertsCount, usePendingAlertsPreview } from '@/features/alerts/hooks';
 import { useAssignedBranches, useAuth, useBranchName, useRoleLabel } from '@/features/auth/hooks';
+import { useLowStockProducts } from '@/features/products/hooks';
 import { BRANDING } from '@/shared/branding';
 import { Button, Logo, Text } from '@/shared/components/ui';
 import { ROLES, ROUTES } from '@/shared/constants';
 import { useIsDesktop, useTheme } from '@/shared/hooks';
+import { BellMenu } from './BellMenu';
+import { EntryNotice } from './EntryNotice';
 import { FailedUploadsWarning } from './FailedUploadsWarning';
 import {
   ArrowDownTrayIcon,
@@ -28,19 +29,6 @@ import {
 } from './icons';
 import { StoragePersistenceWarning } from './StoragePersistenceWarning';
 import { SyncStatus } from './SyncStatus';
-
-const BELL_PREVIEW_SEVERITY_CLASSES: Record<AlertSeverity, string> = {
-  [ALERT_SEVERITY.Danger]: 'bg-danger/15 text-danger',
-  [ALERT_SEVERITY.Warning]: 'bg-warning/15 text-warning',
-  [ALERT_SEVERITY.Success]: 'bg-success/15 text-success',
-  [ALERT_SEVERITY.None]: 'bg-nav-active text-nav-text-2',
-};
-
-function daysRemainingLabel(daysRemaining: number): string {
-  return daysRemaining < 0
-    ? `Vencido hace ${Math.abs(daysRemaining)} días`
-    : `${daysRemaining} días`;
-}
 
 type NavIcon = ComponentType<{ size?: number }>;
 
@@ -214,6 +202,8 @@ export function AppLayout() {
   const roleLabel = useRoleLabel(profile?.role);
   const pendingAlertsCount = usePendingAlertsCount();
   const pendingAlertsPreview = usePendingAlertsPreview();
+  const { products: lowStock } = useLowStockProducts();
+  const bellCount = pendingAlertsCount + lowStock.length;
   const { theme, toggleTheme } = useTheme();
   const isDesktop = useIsDesktop();
 
@@ -255,6 +245,15 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-text">
+      {profile && (
+        <EntryNotice
+          key={profile.branchUuid}
+          userUuid={profile.uuid}
+          branchUuid={profile.branchUuid}
+          branchName={branchName}
+          canOpenProducts={isAdmin}
+        />
+      )}
       {showBackdrop && (
         <div
           className={`fixed inset-0 z-20 ${sidebarOpen ? 'animate-backdrop-in bg-slate-900/30 motion-reduce:animate-none' : ''}`}
@@ -300,50 +299,20 @@ export function AppLayout() {
                 }}
               >
                 <BellIcon />
-                {pendingAlertsCount > 0 && (
+                {bellCount > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white">
-                    {pendingAlertsCount}
+                    {bellCount}
                   </span>
                 )}
               </Button>
 
               {bellOpen && (
-                <div className="absolute right-0 top-11 z-10 w-72 origin-top-right animate-dropdown-in overflow-hidden rounded-xl border border-nav-border bg-nav-2 shadow-lg motion-reduce:animate-none">
-                  <div className="flex flex-col gap-0.5 p-1.5">
-                    {pendingAlertsPreview.length === 0 ? (
-                      <Text
-                        as="p"
-                        variant="label"
-                        className="px-2.5 py-3 text-center font-normal text-nav-text-2!"
-                      >
-                        No hay alertas pendientes
-                      </Text>
-                    ) : (
-                      pendingAlertsPreview.map((alert) => (
-                        <div
-                          key={alert.uuid}
-                          className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2"
-                        >
-                          <span className="min-w-0 flex-1 truncate text-sm text-nav-text">
-                            {alert.productName}
-                          </span>
-                          <span
-                            className={`flex-none rounded-full px-2 py-0.5 text-xs font-medium ${BELL_PREVIEW_SEVERITY_CLASSES[alertSeverity(alert.daysRemaining)]}`}
-                          >
-                            {daysRemainingLabel(alert.daysRemaining)}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <NavLink
-                    to={ROUTES.STOCK}
-                    onClick={closeMenus}
-                    className="block border-t border-nav-border px-3 py-2 text-center text-sm font-medium text-nav-text hover:bg-nav-active"
-                  >
-                    Ver todas las alertas
-                  </NavLink>
-                </div>
+                <BellMenu
+                  expiryAlerts={pendingAlertsPreview}
+                  lowStock={lowStock}
+                  canOpenProducts={isAdmin}
+                  onNavigate={closeMenus}
+                />
               )}
             </div>
 

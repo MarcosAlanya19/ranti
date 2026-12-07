@@ -33,8 +33,15 @@ function mockProfile(role: 'admin' | 'seller') {
 }
 
 vi.mock('@/features/alerts/hooks', () => ({
+  usePendingAlerts: () => ({ alerts: [], isLoading: false }),
   usePendingAlertsCount: () => mockUsePendingAlertsCount() as number,
   usePendingAlertsPreview: () => mockUsePendingAlertsPreview(),
+}));
+
+const mockUseLowStockProducts = vi.fn();
+vi.mock('@/features/products/hooks', () => ({
+  LOW_STOCK_SEARCH: '?stock=bajo',
+  useLowStockProducts: () => ({ products: mockUseLowStockProducts() as unknown, isLoading: false }),
 }));
 
 vi.mock('@powersync/react', () => ({
@@ -97,6 +104,7 @@ describe('AppLayout', () => {
   beforeEach(() => {
     mockUsePendingAlertsCount.mockReturnValue(0);
     mockUsePendingAlertsPreview.mockReturnValue([]);
+    mockUseLowStockProducts.mockReturnValue([]);
     mockUseIsDesktop.mockReturnValue(true);
     mockProfile('admin');
     localStorage.clear();
@@ -260,10 +268,10 @@ describe('AppLayout', () => {
     expect(screen.getByText('No hay alertas pendientes')).toBeInTheDocument();
   });
 
-  it('lists pending alerts with days remaining in the bell dropdown and links to Alertas', async () => {
+  it('lists pending alerts with days remaining in the bell dropdown and links to Stock', async () => {
     mockUsePendingAlertsPreview.mockReturnValue([
-      { uuid: 'a1', productName: 'Paracetamol 500mg', daysRemaining: 15 },
-      { uuid: 'a2', productName: 'Ibuprofeno 400mg', daysRemaining: -2 },
+      { batchUuid: 'a1', productName: 'Paracetamol 500mg', daysRemaining: 15 },
+      { batchUuid: 'a2', productName: 'Ibuprofeno 400mg', daysRemaining: -2 },
     ]);
     const user = userEvent.setup();
     renderLayout();
@@ -273,10 +281,39 @@ describe('AppLayout', () => {
     expect(screen.getByText('Paracetamol 500mg')).toBeInTheDocument();
     expect(screen.getByText('15 días')).toBeInTheDocument();
     expect(screen.getByText('Vencido hace 2 días')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver todas las alertas' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Ver lotes por vencer' })).toHaveAttribute(
       'href',
       ROUTES.STOCK,
     );
+  });
+
+  it('warns in the bell about products that ran out or are running low', async () => {
+    mockUsePendingAlertsCount.mockReturnValue(3);
+    mockUseLowStockProducts.mockReturnValue([
+      { uuid: 'p1', name: 'Alcohol', baseUnit: 'unidad', stock: 0 },
+      { uuid: 'p2', name: 'Gasa', baseUnit: 'unidad', stock: 4 },
+    ]);
+    const user = userEvent.setup();
+    const { unmount } = renderLayout();
+    const bell = screen.getByRole('button', { name: 'Notificaciones' });
+    expect(within(bell).getByText('5')).toBeInTheDocument();
+
+    await user.click(bell);
+    const section = within(screen.getByRole('region', { name: 'Por reponer' }));
+    expect(section.getByText('Alcohol').parentElement).toHaveTextContent('Agotado');
+    expect(section.getByText('Gasa').parentElement).toHaveTextContent('Stock: 4 unidades');
+    expect(screen.getByRole('link', { name: 'Ver productos por reponer' })).toHaveAttribute(
+      'href',
+      `${ROUTES.PRODUCTS}?stock=bajo`,
+    );
+    unmount();
+
+    // A seller cannot open Productos but reads the same list.
+    mockProfile('seller');
+    renderLayout();
+    await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+    expect(screen.getByText('Agotado')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver productos por reponer' })).not.toBeInTheDocument();
   });
 
   it('closes the open dropdown when Escape is pressed', async () => {

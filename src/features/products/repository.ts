@@ -56,11 +56,24 @@ const PRODUCTS_SELECT = `
   LEFT JOIN ${TABLES.BRANDS} br ON br.id = p.brand_uuid AND br.deleted_at IS NULL
 `;
 
+export interface StockScope {
+  branchUuid: string;
+  // 'YYYY-MM-DD'. What expired before it cannot be sold, so it does not count as stock.
+  today: string;
+}
+
+// Parameters: branch, today. The same stock the POS offers.
+const SELLABLE_STOCK = `COALESCE((
+         SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
+         JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
+         WHERE bt.product_uuid = p.id AND m.branch_uuid = ? AND bt.expiry_date >= ?
+       ), 0)`;
+
 export interface ProductsPageFilters {
   search: string;
   categoryUuid: string;
   // Set to list only what is running low in that branch.
-  lowStockBranchUuid?: string;
+  lowStock?: StockScope;
 }
 
 export interface ProductsPageParams extends ProductsPageFilters {
@@ -70,7 +83,7 @@ export interface ProductsPageParams extends ProductsPageFilters {
 
 type SqlQuery = { sql: string; parameters: (string | number)[] };
 
-function buildFilterConditions({ search, categoryUuid, lowStockBranchUuid }: ProductsPageFilters): {
+function buildFilterConditions({ search, categoryUuid, lowStock }: ProductsPageFilters): {
   conditions: string[];
   parameters: (string | number)[];
 } {
@@ -90,21 +103,18 @@ function buildFilterConditions({ search, categoryUuid, lowStockBranchUuid }: Pro
   // Same rule as isLowStock (shared/constants/stock.ts), in SQL because the list is
   // paginated, with the branch's own minimum where it set one. An inactive product or a
   // service has nothing to restock, and neither has one the branch never handled.
-  if (lowStockBranchUuid) {
+  if (lowStock) {
     conditions.push(
       `p.status = 'active' AND COALESCE(p.product_type, '') <> '${PRODUCT_TYPES.Service}'
        AND EXISTS (SELECT 1 FROM ${TABLES.BATCHES} hb WHERE hb.product_uuid = p.id AND hb.branch_uuid = ?)
-       AND COALESCE((
-         SELECT SUM(m.quantity) FROM ${TABLES.INVENTORY_MOVEMENTS} m
-         JOIN ${TABLES.BATCHES} bt ON bt.id = m.batch_uuid
-         WHERE bt.product_uuid = p.id AND m.branch_uuid = ?
-       ), 0) <= COALESCE((
+       AND ${SELLABLE_STOCK} <= COALESCE((
          SELECT st.min_stock FROM ${TABLES.BRANCH_PRODUCT_SETTINGS} st
          WHERE st.product_uuid = p.id AND st.packaging_uuid IS NULL AND st.branch_uuid = ?
            AND st.min_stock IS NOT NULL LIMIT 1
        ), p.min_stock, ${LOW_STOCK_THRESHOLD})`,
     );
-    parameters.push(lowStockBranchUuid, lowStockBranchUuid, lowStockBranchUuid);
+    const { branchUuid, today } = lowStock;
+    parameters.push(branchUuid, branchUuid, today, branchUuid);
   }
 
   return { conditions, parameters };
@@ -146,6 +156,36 @@ export function mapProductRow(row: ProductRow): Product {
     brandUuid: row.brand_uuid,
     brandName: row.brand_name,
   };
+}
+
+interface LowStockProductRow {
+  id: string;
+  name: string;
+  base_unit: string;
+  stock: number;
+}
+
+export interface LowStockProduct {
+  uuid: string;
+  name: string;
+  baseUnit: BaseUnit;
+  stock: number;
+}
+
+// The "Stock bajo" filter of Productos for the bell: what ran out goes first.
+export function lowStockProductsQuery(scope: StockScope): SqlQuery {
+  const { conditions, parameters } = buildFilterConditions({ search: '', categoryUuid: '', lowStock: scope });
+  return {
+    sql: `SELECT p.id AS id, p.name AS name, p.base_unit AS base_unit, ${SELLABLE_STOCK} AS stock
+          FROM ${TABLES.PRODUCTS} p
+          WHERE ${conditions.join(' AND ')}
+          ORDER BY stock ASC, p.name ASC`,
+    parameters: [scope.branchUuid, scope.today, ...parameters],
+  };
+}
+
+export function mapLowStockProductRow(row: LowStockProductRow): LowStockProduct {
+  return { uuid: row.id, name: row.name, baseUnit: toBaseUnit(row.base_unit), stock: row.stock };
 }
 
 interface ProductsCountRow {
@@ -226,26 +266,31 @@ export function mapSaleAdvisoryOptionRow(row: SaleAdvisoryOptionRow): SaleAdviso
 interface ProductStockRow {
   product_uuid: string;
   stock: number;
+  expired_stock: number;
 }
 
 export interface ProductStock {
   productUuid: string;
+  // Sellable: what expired is counted apart, as in the POS.
   stock: number;
+  expiredStock: number;
 }
 
-export function productStockByBranchQuery(branchUuid: string): { sql: string; parameters: string[] } {
+export function productStockByBranchQuery({ branchUuid, today }: StockScope): SqlQuery {
   return {
-    sql: `SELECT b.product_uuid AS product_uuid, COALESCE(SUM(m.quantity), 0) AS stock
+    sql: `SELECT b.product_uuid AS product_uuid,
+                 COALESCE(SUM(CASE WHEN b.expiry_date >= ? THEN m.quantity END), 0) AS stock,
+                 COALESCE(SUM(CASE WHEN b.expiry_date < ? THEN m.quantity END), 0) AS expired_stock
           FROM ${TABLES.BATCHES} b
           LEFT JOIN ${TABLES.INVENTORY_MOVEMENTS} m ON m.batch_uuid = b.id
           WHERE b.branch_uuid = ?
           GROUP BY b.product_uuid`,
-    parameters: [branchUuid],
+    parameters: [today, today, branchUuid],
   };
 }
 
 export function mapProductStockRow(row: ProductStockRow): ProductStock {
-  return { productUuid: row.product_uuid, stock: row.stock };
+  return { productUuid: row.product_uuid, stock: row.stock, expiredStock: row.expired_stock };
 }
 
 interface BranchOverrideRow {

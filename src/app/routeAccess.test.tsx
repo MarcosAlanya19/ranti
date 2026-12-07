@@ -35,6 +35,7 @@ vi.mock('@/features/auth/components', async (importOriginal) => {
 });
 
 vi.mock('@/features/alerts/hooks', () => ({
+  usePendingAlerts: () => ({ alerts: [], isLoading: false }),
   usePendingAlertsCount: () => 0,
   usePendingAlertsPreview: () => [],
 }));

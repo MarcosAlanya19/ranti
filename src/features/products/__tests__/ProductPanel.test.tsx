@@ -44,6 +44,7 @@ const PRODUCT: ProductWithStock = {
   branchUnitPrice: null,
   branchMinStock: null,
   stock: 0,
+  expiredStock: 0,
 };
 
 function Harness({ product }: { product: ProductWithStock | null }) {

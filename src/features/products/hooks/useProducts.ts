@@ -1,6 +1,7 @@
 import { useQuery } from '@powersync/react';
 import { useMemo } from 'react';
 import { useAuth } from '@/features/auth/hooks';
+import { todayIsoDate } from '@/shared/datetime';
 import { useAsyncAction, useSearchParamState } from '@/shared/hooks';
 import { notify } from '@/shared/services/toast';
 import type { ProductFormValues, ProductStatus } from '../domain';
@@ -24,6 +25,7 @@ import type { PackagingUpsertRow, Product } from '../repository';
 // general values, which are what the product form edits.
 export interface ProductWithStock extends Product {
   stock: number;
+  expiredStock: number;
   // False until the branch buys it for the first time: it is in the catalog, not here.
   isHandled: boolean;
   branchUnitPrice: number | null;
@@ -32,7 +34,10 @@ export interface ProductWithStock extends Product {
 
 const PAGE_SIZE = 10;
 const DEFAULT_PAGE = '1';
+const STOCK_PARAM = 'stock';
 const LOW_STOCK_PARAM = 'bajo';
+// Opens Productos with the "Stock bajo" filter on.
+export const LOW_STOCK_SEARCH = `?${STOCK_PARAM}=${LOW_STOCK_PARAM}`;
 
 function parsePage(value: string): number {
   const parsed = Number.parseInt(value, 10);
@@ -44,11 +49,12 @@ export function useProducts() {
   const [search, setSearchParam] = useSearchParamState('q', '');
   const [categoryUuid, setCategoryParam] = useSearchParamState('cat', '');
   const [pageParam, setPageParam] = useSearchParamState('page', DEFAULT_PAGE);
-  const [stockParam, setStockParam] = useSearchParamState('stock', '');
+  const [stockParam, setStockParam] = useSearchParamState(STOCK_PARAM, '');
   const page = parsePage(pageParam);
   const branchUuid = profile?.branchUuid ?? '';
   const lowStockOnly = stockParam === LOW_STOCK_PARAM;
-  const filters = { search, categoryUuid, lowStockBranchUuid: lowStockOnly ? branchUuid : undefined };
+  const stockScope = { branchUuid, today: todayIsoDate() };
+  const filters = { search, categoryUuid, lowStock: lowStockOnly ? stockScope : undefined };
 
   function setSearch(term: string) {
     setSearchParam(term);
@@ -74,19 +80,20 @@ export function useProducts() {
   const { data, isLoading } = useQuery(sql, parameters);
   const { data: countData } = useQuery(countSql, countParameters);
 
-  const { sql: stockSql, parameters: stockParameters } = productStockByBranchQuery(branchUuid);
+  const { sql: stockSql, parameters: stockParameters } = productStockByBranchQuery(stockScope);
   const { data: stockData } = useQuery(stockSql, stockParameters);
   const { sql: overridesSql, parameters: overridesParameters } = branchOverridesQuery(branchUuid);
   const { data: overridesData } = useQuery(overridesSql, overridesParameters);
 
   const products: ProductWithStock[] = useMemo(() => {
     const stockByProduct = new Map(
-      stockData.map(mapProductStockRow).map((row) => [row.productUuid, row.stock]),
+      stockData.map(mapProductStockRow).map((row) => [row.productUuid, row]),
     );
     const overrides = new Map(overridesData.map(mapBranchOverrideRow).map((row) => [row.productUuid, row]));
     return data.map(mapProductRow).map((product) => ({
       ...product,
-      stock: stockByProduct.get(product.uuid) ?? 0,
+      stock: stockByProduct.get(product.uuid)?.stock ?? 0,
+      expiredStock: stockByProduct.get(product.uuid)?.expiredStock ?? 0,
       isHandled: stockByProduct.has(product.uuid),
       branchUnitPrice: overrides.get(product.uuid)?.unitPrice ?? null,
       branchMinStock: overrides.get(product.uuid)?.minStock ?? null,

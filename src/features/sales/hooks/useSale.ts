@@ -17,6 +17,7 @@ import {
   removeFromCart,
   resolvePayments,
   splitCartLineTotal,
+  soldOutProducts,
   splitExpired,
   updateQuantity,
 } from '../domain';
@@ -235,6 +236,8 @@ export function useSale() {
       });
       setStatus(SALE_STATUS.Done);
       notify.success('Venta registrada correctamente.');
+      const soldOut = soldOutProducts(cart, batchesByProduct);
+      if (soldOut.length > 0) notify.warning(`Se agotó: ${soldOut.join(', ')}. Hay que reponer.`);
     } catch (caught) {
       setStatus(SALE_STATUS.Error);
       notify.error(toSpanishErrorMessage(caught));

@@ -1,5 +1,5 @@
 import { isExpired } from '@/shared/datetime';
-import { baseQuantity, cartLineKey } from './cart';
+import { baseQuantity, baseQuantityInCart, cartLineKey } from './cart';
 import type { CartLine } from './cart';
 import { InsufficientStockError, pickBatchesFEFO, subtractAllocations } from './fefo';
 import type { BatchStock } from './fefo';
@@ -35,6 +35,17 @@ export function allocateCart<T extends BatchStock>(
       batches.filter((batch) => batch.batchUuid === batchUuid).map((batch) => ({ batch, quantity })),
     );
   });
+}
+
+// Names of the products this cart leaves without anything to sell.
+export function soldOutProducts(cart: CartLine[], batchesByProduct: ReadonlyMap<string, BatchStock[]>): string[] {
+  const names = new Map(cart.map((line) => [line.productUuid, line.productName]));
+  return [...names]
+    .filter(([productUuid]) => {
+      const stock = (batchesByProduct.get(productUuid) ?? []).reduce((sum, batch) => sum + batch.stock, 0);
+      return stock <= baseQuantityInCart(cart, productUuid);
+    })
+    .map(([, name]) => name);
 }
 
 // The same allocation for the screen, by cart line key. A product that ran out meanwhile

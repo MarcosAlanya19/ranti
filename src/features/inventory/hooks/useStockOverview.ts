@@ -1,7 +1,7 @@
 import { useQuery } from '@powersync/react';
 import { useMemo } from 'react';
-import { alertSeverity } from '@/features/alerts/domain';
-import type { AlertSeverity } from '@/features/alerts/domain';
+import { alertSeverity, alertStage } from '@/features/alerts/domain';
+import type { AlertSeverity, AlertStage } from '@/features/alerts/domain';
 import { useAuth } from '@/features/auth/hooks';
 import { daysUntil, startOfTodayIso } from '@/shared/datetime';
 import { useSearchParamState } from '@/shared/hooks';
@@ -13,6 +13,8 @@ import type { StockOverviewLine } from '../repository';
 export interface StockOverviewRow extends StockOverviewLine {
   daysRemaining: number;
   severity: AlertSeverity;
+  // null: no alert for this batch.
+  alertStage: AlertStage | null;
 }
 
 const DEFAULT_ALERT_FILTER: StockAlertFilter = STOCK_ALERT_FILTER.PorVencer;
@@ -39,16 +41,19 @@ export function useStockOverview() {
     () =>
       data.map(mapStockOverviewRow).map((line) => {
         const daysRemaining = daysUntil(line.expiryDate, today);
-        return { ...line, daysRemaining, severity: alertSeverity(daysRemaining) };
+        return {
+          ...line,
+          daysRemaining,
+          severity: alertSeverity(daysRemaining),
+          alertStage: alertStage(daysRemaining, line.stock),
+        };
       }),
     [data, today],
   );
 
-  // "Por vencer" reads the server-generated expiry_alerts row, not a
-  // client-recomputed day threshold — see constants.ts.
   const filteredRows =
     alertFilter === STOCK_ALERT_FILTER.PorVencer
-      ? rows.filter((row) => row.alertUuid !== null)
+      ? rows.filter((row) => row.alertStage !== null)
       : rows;
 
   return { rows: filteredRows, isLoading, search, setSearch, alertFilter, setAlertFilter };

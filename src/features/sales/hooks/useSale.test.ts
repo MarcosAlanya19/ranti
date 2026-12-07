@@ -30,13 +30,19 @@ vi.mock('@/features/auth/hooks', () => {
   return { useAuth: () => ({ profile }) };
 });
 const notifyError = vi.fn();
+const notifyWarning = vi.fn();
 vi.mock('@/shared/services/toast', () => ({
-  notify: { success: vi.fn(), error: (message: string) => notifyError(message) as unknown },
+  notify: {
+    success: vi.fn(),
+    error: (message: string) => notifyError(message) as unknown,
+    warning: (message: string) => notifyWarning(message) as unknown,
+  },
 }));
 
 describe('useSale', () => {
   beforeEach(() => {
     createSale.mockReset().mockResolvedValue(undefined);
+    notifyWarning.mockClear();
     getBatchesInStock.mockResolvedValue([
       { batchUuid: 'late', productUuid: 'p1', batchNumber: 'L2', expiryDate: '2099-12-01', stock: 10, unitCost: 1.5 },
       { batchUuid: 'soon', productUuid: 'p1', batchNumber: 'L1', expiryDate: '2099-01-01', stock: 2, unitCost: 1 },
@@ -77,6 +83,22 @@ describe('useSale', () => {
     getBatchesInStock.mockResolvedValue([expired]);
     await act(() => result.current.confirmSale());
     expect(createSale).not.toHaveBeenCalled();
+  });
+
+  it('says when the sale takes the last units of a product, and only then', async () => {
+    const product = { productUuid: 'p1', productName: 'Paracetamol', unitPrice: 2 };
+    const { result } = renderHook(() => useSale());
+    act(() => result.current.startSale());
+    await act(() => result.current.addProduct(product, 11));
+    await act(() => result.current.confirmSale());
+    expect(notifyWarning).not.toHaveBeenCalled();
+
+    act(() => result.current.startNewSale());
+    await act(() => result.current.addProduct(product, 8));
+    const packaging = { uuid: 'box', label: 'Caja × 4 unidades', factor: 4 };
+    await act(() => result.current.addProduct({ ...product, unitPrice: 7, packaging }, 1));
+    await act(() => result.current.confirmSale());
+    expect(notifyWarning).toHaveBeenCalledExactlyOnceWith('Se agotó: Paracetamol. Hay que reponer.');
   });
 
   async function cartOfTen() {
